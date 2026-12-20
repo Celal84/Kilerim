@@ -1,11 +1,12 @@
 // "Güncelle" butonu: açılışta yeni sürüm var mı bakar, güncelleme butona basınca yapılır.
-// Web: GitHub'daki son release. iPhone uygulaması: App Store'daki sürüm.
+// Web ve Android: GitHub'daki son release. iPhone uygulaması: App Store'daki sürüm.
 
 import { Capacitor } from '@capacitor/core';
 
 export const SURUM: string = __APP_VERSION__;
 const REPO = 'Celal84/Kilerim';
 const BUNDLE = 'com.celal84.kilerim';
+const PLAY_ADRESI = `https://play.google.com/store/apps/details?id=${BUNDLE}`;
 
 export function yerelMi(): boolean {
   return Capacitor.isNativePlatform();
@@ -33,7 +34,7 @@ export function releaseSurumu(etiket: string): string | null {
 
 export async function yeniSurumVarMi(): Promise<YeniSurum | null> {
   try {
-    if (yerelMi()) {
+    if (Capacitor.getPlatform() === 'ios') {
       const r = await fetch(`https://itunes.apple.com/lookup?bundleId=${BUNDLE}&country=tr&t=${Date.now()}`);
       const j = await r.json();
       const app = j.results?.[0];
@@ -44,7 +45,9 @@ export async function yeniSurumVarMi(): Promise<YeniSurum | null> {
     if (!r.ok) return null;
     const j = await r.json();
     const s = releaseSurumu(j.tag_name || j.name || '');
-    if (s && surumKarsilastir(s, SURUM) > 0) return { surum: s };
+    if (s && surumKarsilastir(s, SURUM) > 0) {
+      return Capacitor.getPlatform() === 'android' ? { surum: s, adres: PLAY_ADRESI } : { surum: s };
+    }
     return null;
   } catch {
     return null;

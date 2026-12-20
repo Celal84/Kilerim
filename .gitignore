@@ -20,3 +20,6 @@ ios/App/App/capacitor.config.json
 ios/App/App/config.xml
 ios/DerivedData/
 ios/App/build/
+# Android kabuğu CI'da üretilir (Celal84/play-yayin)
+android/
+*.aab

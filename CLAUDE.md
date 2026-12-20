@@ -94,9 +94,10 @@ Amaç: Aynı uygulamanın Web, APK (Android), iOS ve Windows sürümleri aynı v
 - Eşitleme tek bir `sync` modülünde toplanır; tüm platformlar aynı formatı ve birleştirme kuralını kullanır.
 
 ## Bu repoya özel (Kilerim)
-- iPhone uygulaması (Capacitor 8.6 iOS, bundle ID `com.celal84.kilerim`) + aynı kodun web sürümü (GitHub Pages, `.github/workflows/pages.yml`). Android yok.
+- iPhone uygulaması (Capacitor 8.6 iOS, bundle ID `com.celal84.kilerim`) + aynı kodun web sürümü (GitHub Pages, `.github/workflows/pages.yml`) + Android (Google Play, paket adı aynı).
+- Android kabuğu repoda tutulmaz; `play-yayinla` skill'i ve `Celal84/play-yayin` merkez hattı (`./yayinla.sh`) her yayında üretir. İzinler `magaza/play/izinler.txt`, Play'e özel metinler `magaza/play/`. Ayrıntılar `docs/google-play.md`.
 - Sürüm `package.json` → `version`; ekranda "Kilerim vX.Y.Z". iOS yayını `ios-yayinla` skill'i ve `Celal84/ios-yayin` merkez hattıyla; ayrıntılar `docs/app-store.md`.
-- Güncelle butonu: web → GitHub'daki son release (`Kilerim_vX.Y.Z`), iOS → App Store sürümü (iTunes lookup).
+- Güncelle butonu: web ve Android → GitHub'daki son release (`Kilerim_vX.Y.Z`; Android'de Play sayfasını açar), iOS → App Store sürümü (iTunes lookup).
 - Paylaşım GitHub Gist ile (`src/sync.ts`, dosya `Kilerim_sync.json`).
 - Arayüz değişince `scripts/ekran-goruntuleri.py` ile `magaza/ekranlar/tr/` yenilenir.
 - `tasarim/`: Gemini'de hazırlanan tasarım taslakları (uygulamaya uyarlandı; mağazaya doğrudan konmaz). Açılış ekranı `tasarim/gemini_yigin.png`'den `scripts/ikon.py` ile üretilir.
