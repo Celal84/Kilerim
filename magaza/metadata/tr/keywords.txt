@@ -1,0 +1,1 @@
+son kullanma,tarih,mutfak,dolap,buzdolabı,kiler,baharat,sebze,meyve,barkod,tarif,israf

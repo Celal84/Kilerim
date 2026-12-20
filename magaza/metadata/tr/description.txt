@@ -1,0 +1,23 @@
+Kilerim, evindeki baharatların, meyvelerin, sebzelerin ve paketli gıdaların son kullanma tarihlerini tek yerde tutar. Tarihi yaklaşanları renklerle gösterir, onlarla neler pişirebileceğini önerir.
+
+RENKLERLE BİR BAKIŞTA
+• Kırmızı: tarihi geçmiş
+• Turuncu: 3 gün içinde
+• Sarı: 7 gün içinde
+• Yeşil: rahat
+En acil olan her zaman en üstte.
+
+HIZLI EKLEME
+• Barkodu okut, ürün adı kendiliğinden gelsin
+• Paketteki son kullanma tarihini kameraya göster, Kilerim okusun
+• Tarih yazmayan meyve ve sebzeler için tek dokunuşla tahmini raf ömrü
+• Buzdolabı, derin dondurucu, kiler, baharat dolabı… Yerleri kendine göre düzenle
+
+NE PİŞİRSEM?
+Tarihi yaklaşan ürünlerini kullanan basit ev tarifleri: menemen, mercimek çorbası, fırın sebze, cacık, sütlaç ve daha fazlası. Hangi malzemenin acil olduğunu, hangisinin evde eksik olduğunu gösterir.
+
+EVDEKİLERLE PAYLAŞ (İSTEĞE BAĞLI)
+Aynı listeyi evdeki herkes kendi iPhone'unda görebilir. Liste senin GitHub hesabındaki gizli bir alanda eşitlenir; hesap açman ya da bize bilgi vermen gerekmez.
+
+GİZLİLİK
+Reklam yok, hesap yok, takip yok. Kamera görüntüsü cihazdan çıkmaz; tarih okuma telefonunda yapılır. İnternet olmadan da çalışır.

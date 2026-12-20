@@ -92,3 +92,10 @@ Amaç: Aynı uygulamanın Web, APK (Android), iOS ve Windows sürümleri aynı v
 - Gist yalnızca metin/JSON içindir; fotoğraf, PDF gibi dosyaları koyma.
 - Dosyayı ~1 MB altında tut; büyürse `UygulamaAdı_sync_1.json` … diye böl.
 - Eşitleme tek bir `sync` modülünde toplanır; tüm platformlar aynı formatı ve birleştirme kuralını kullanır.
+
+## Bu repoya özel (Kilerim)
+- iPhone uygulaması (Capacitor 8.6 iOS, bundle ID `com.celal84.kilerim`) + aynı kodun web sürümü (GitHub Pages, `.github/workflows/pages.yml`). Android yok.
+- Sürüm `package.json` → `version`; ekranda "Kilerim vX.Y.Z". iOS yayını `ios-yayinla` skill'i ve `Celal84/ios-yayin` merkez hattıyla; ayrıntılar `docs/app-store.md`.
+- Güncelle butonu: web → GitHub'daki son release (`Kilerim_vX.Y.Z`), iOS → App Store sürümü (iTunes lookup).
+- Paylaşım GitHub Gist ile (`src/sync.ts`, dosya `Kilerim_sync.json`).
+- Arayüz değişince `scripts/ekran-goruntuleri.py` ile `magaza/ekranlar/tr/` yenilenir.

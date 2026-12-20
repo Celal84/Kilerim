@@ -1,0 +1,6 @@
+{
+  "appId": "com.celal84.kilerim",
+  "appName": "Kilerim",
+  "webDir": "dist",
+  "ios": { "contentInset": "never", "backgroundColor": "#f6efe4" }
+}

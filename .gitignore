@@ -11,3 +11,12 @@ dist/
 *.apk
 *.idsig
 verify-*.png
+
+# Derlemede kopyalanan OCR dosyaları
+public/tess/
+# iOS derleme çıktıları
+ios/App/App/public/
+ios/App/App/capacitor.config.json
+ios/App/App/config.xml
+ios/DerivedData/
+ios/App/build/

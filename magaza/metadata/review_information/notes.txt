@@ -1,0 +1,10 @@
+Kilerim is a home pantry app that tracks expiry dates of spices, fruits, vegetables and packaged food.
+
+How to review: tap the green "+" button, type a product name (e.g. "Domates"), pick a category, location and an expiry date (quick buttons "+3 gün", "+1 hafta", or "Tahmini" for an estimated shelf life), then tap "Kaydet". Items are color-coded: red = expired, orange = within 3 days, yellow = within 7 days. The "Tarifler" tab suggests simple recipes that use items expiring within 7 days. The barcode button and the camera button next to the date field open the camera to read a product barcode or the printed expiry date; "Fotoğraftan" lets you pick a photo instead.
+
+- No login, no account, no ads, no in-app purchases, no analytics or tracking, no third-party SDKs.
+- Camera: used only on user action to read a barcode or a printed date. Text recognition runs on device; images are not stored or transmitted.
+- Network (optional): the barcode number alone is sent to the public Open Food Facts database to look up the product name; the app checks the App Store for a newer version.
+- Optional sharing ("Ayarlar" > "Evdekilerle paylaş"): the user can sync the list with family members through a secret GitHub Gist in the user's own GitHub account, using a token the user creates. This is entirely user-controlled; the developer has no server and no access to the data. The feature is not required to use the app.
+- All other data is stored only on the device and works offline.
+- Language: Turkish. Available in Türkiye only.

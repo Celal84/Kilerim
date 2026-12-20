@@ -1,0 +1,1 @@
+Dolabındaki ürünlerin son kullanma tarihini kaçırma. Barkod okut, tarihi kameraya göster, bitmek üzere olanlarla ne pişireceğini gör.
