@@ -8,6 +8,7 @@ Evdeki baharatların, meyvelerin, sebzelerin ve paketli gıdaların son kullanma
 ## Özellikler
 - Ana sayfa: tarihi geçenler (kırmızı, ünlemli), yaklaşanlar (sarı, 7 gün), diğerleri (yeşil). Liste ya da sanal dolap (raf) görünümü.
 - Temalar: Otomatik, Krem, Nane, Koyu.
+- Kütüphane (`src/katalog.ts`): hazır ürünler; birim (sıvı lt, yumurta adet, sebze kg, maydanoz bağ…), tahmini raf ömrü, yer ve fotoğraf. Fotoğraflar `scripts/urun-gorselleri.py` ile `tasarim/` görsellerinden kırpılır (yeniden örnekleme yok).
 - Dolap yerleri (Buzdolabı, Derin dondurucu, Kiler, Baharat dolabı, Meyve sebze sepeti; düzenlenebilir), arama.
 - Barkod okutma → ürün adı (Open Food Facts, anahtar gerekmez). Bilinmeyen barkodun adı bir kez yazılınca hatırlanır.
 - Paketteki son kullanma tarihini kamerayla okuma (Tesseract, cihaz üzerinde, internetsiz).

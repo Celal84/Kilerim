@@ -64,7 +64,7 @@ async def main():
         await pg.screenshot(path=str(hedef / '02_tarifler.png'))
 
         await pg.click('[data-sekme=dolap]')
-        await pg.click('.ekle-dugme')
+        await pg.click('.hizli-ekle')
         await pg.fill('[data-f=ad]', 'Ispanak')
         await pg.select_option('[data-secim=kategori] select', 'Sebze')
         await pg.select_option('[data-secim=yer] select', 'Buzdolabı')
@@ -78,6 +78,10 @@ async def main():
         await pg.click('[data-gorunum=raf]')
         await pg.wait_for_timeout(400)
         await pg.screenshot(path=str(hedef / '04_sanal_dolap.png'))
+
+        await pg.click('[data-sekme=kutuphane]')
+        await pg.wait_for_timeout(600)
+        await pg.screenshot(path=str(hedef / '05_kutuphane.png'))
         await b.close()
     print('ekran görüntüleri:', sorted(x.name for x in hedef.iterdir()))
 

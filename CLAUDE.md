@@ -101,3 +101,4 @@ Amaç: Aynı uygulamanın Web, APK (Android), iOS ve Windows sürümleri aynı v
 - Paylaşım GitHub Gist ile (`src/sync.ts`, dosya `Kilerim_sync.json`).
 - Arayüz değişince `scripts/ekran-goruntuleri.py` ile `magaza/ekranlar/tr/` yenilenir.
 - `tasarim/`: Gemini'de hazırlanan tasarım taslakları (uygulamaya uyarlandı; mağazaya doğrudan konmaz). Açılış ekranı `tasarim/gemini_yigin.png`'den `scripts/ikon.py` ile üretilir.
+- Ürün fotoğrafları (`public/urunler/`) kullanıcının hazırladığı `tasarim/gemini_kutuphane*.png` görsellerinden `scripts/urun-gorselleri.py` ile kesilir; kalite düşürülmez (yeniden boyutlandırma/sıkıştırma yok). Yeni ürün eklenince `src/katalog.ts` güncellenir.

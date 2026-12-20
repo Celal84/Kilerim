@@ -1,5 +1,12 @@
 # Değişiklikler
 
+## 1.3.0 – 20.12.2026
+- Yiyecek & Malzeme Kütüphanesi: 91 hazır ürün; dokununca ad, kategori, yer, birim ve tahmini tarih hazır gelir.
+- Miktar artık sayı + birim (adet, kg, g, lt, ml, bağ, paket, kavanoz, şişe, kutu). Birim kendiliğinden seçilir: sıvılar lt, yumurta adet, sebze kg, maydanoz bağ…
+- Ürün adını yazarken kütüphaneden öneri; tanınan üründe kategori, yer ve birim kendiliğinden gelir.
+- Ürün kartlarında, sanal dolapta ve formda gerçek ürün fotoğrafları (35 ürün; tasarım görsellerinden kalite kaybı olmadan kesildi).
+- Alt menünün ortasında "Hızlı ekle" düğmesi.
+
 ## 1.2.0 – 20.12.2026
 - Sanal dolap görünümü: ürünler kategorilere göre raflarda (Liste / Sanal dolap arasında geçiş, seçim hatırlanır).
 - Tarihi geçen ürünlerde kırmızı ünlem işareti ve ⚠ uyarısı.

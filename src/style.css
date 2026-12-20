@@ -379,3 +379,42 @@ label.alan { display: block; font-size: 13px; font-weight: 600; color: var(--sol
 .acilis img { height: 72vh; max-width: 90vw; object-fit: contain; }
 .acilis h1 { margin: 8px 0 0; font-family: ui-serif, 'New York', Georgia, serif; font-size: 32px; color: #2b2118; }
 .acilis.bitti { opacity: 0; pointer-events: none; }
+
+/* Alt menü ortasındaki Hızlı ekle */
+nav.alt { align-items: flex-end; }
+nav.alt button { padding: 4px 6px; min-width: 64px; }
+.hizli-ekle { color: var(--murekkep) !important; }
+.hizli-ekle span {
+  display: grid; place-items: center; width: 52px; height: 52px; margin-top: -26px; margin-bottom: 2px;
+  border-radius: 50%; background: var(--ana); color: #fff; font-size: 30px; font-weight: 400; line-height: 1;
+  box-shadow: 0 6px 16px var(--ana-golge), 0 0 0 4px var(--zemin);
+}
+
+/* Ürün fotoğrafları */
+.urun-foto { width: 100%; height: 100%; object-fit: contain; border-radius: inherit; background: #fff; display: block; }
+.urun-simge:has(.urun-foto) { background: #fff; padding: 3px; box-shadow: inset 0 0 0 1.5px var(--g-zemin); }
+.kutu .buyuk { width: 58px; height: 58px; display: grid; place-items: center; }
+.kutu .buyuk .urun-foto { border-radius: 12px; }
+.ad-simge { width: 26px; height: 26px; font-size: 20px; justify-content: center; align-items: center; }
+.ad-simge .urun-foto { border-radius: 6px; }
+
+/* Miktar + birim */
+.miktar-satir { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+
+/* Kütüphane */
+.kut-grup h3 { margin: 16px 2px 10px; font-size: 17px; font-weight: 750; }
+.kut-kartlar { display: grid; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 10px; }
+.kut-kart {
+  position: relative; border: 1px solid var(--kenar); background: var(--yuzey); border-radius: 16px; padding: 0 0 8px;
+  display: flex; flex-direction: column; text-align: left; overflow: hidden; box-shadow: var(--golge); transition: transform 0.12s ease;
+}
+.kut-kart:active { transform: scale(0.97); }
+.kut-gorsel { aspect-ratio: 4 / 3; background: #fff; display: flex; align-items: center; justify-content: center; overflow: hidden; margin-bottom: 6px; }
+.kut-gorsel img { width: 100%; height: 100%; min-height: 0; object-fit: contain; display: block; }
+.kut-gorsel span { font-size: 40px; }
+.kut-ad { font-size: 13.5px; font-weight: 700; padding: 0 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kut-alt { font-size: 11px; color: var(--soluk); padding: 0 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kut-birim {
+  position: absolute; top: 6px; right: 6px; font-size: 10.5px; font-weight: 700; padding: 1px 6px; border-radius: 6px;
+  background: rgba(255, 255, 255, 0.9); color: #5f5346; border: 1px solid rgba(0, 0, 0, 0.06);
+}

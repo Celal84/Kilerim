@@ -16,7 +16,8 @@ import {
   type Urun,
   type Veri,
 } from './store';
-import { tarifOner, tarifSimge } from './recipes';
+import { normal, tarifOner, tarifSimge } from './recipes';
+import { BIRIMLER, KATALOG, birimOner, gorselYolu, katalogBul, miktarCoz, omurMetni, type KatalogUrun } from './katalog';
 import { temaUygula, temaOku, temaYaz, TEMALAR, type Tema } from './tema';
 import {
   SyncHatasi,
@@ -44,7 +45,9 @@ import {
 
 // ---------- Durum ----------
 let veri: Veri = yukle();
-let sekme: 'dolap' | 'tarif' | 'ayarlar' = 'dolap';
+let sekme: 'dolap' | 'kutuphane' | 'tarif' | 'ayarlar' = 'dolap';
+let kutAra = '';
+let kutKategori = 'Tümü';
 let yerFiltre = 'Tümü';
 let grupFiltre: Grup | null = null;
 let arama = '';
@@ -63,6 +66,7 @@ const kac = (s: unknown) =>
 
 const IKON = {
   ara: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>',
+  kutuphane: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="3" width="7.5" height="7.5" rx="1.5"/><rect x="3" y="13.5" width="7.5" height="7.5" rx="1.5"/><rect x="13.5" y="13.5" width="7.5" height="7.5" rx="1.5"/></svg>',
   dolap: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="3" width="16" height="18" rx="2"/><path d="M4 11h16M9 7h1M9 15h1"/></svg>',
   tarif: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 13h12a0 0 0 0 1 0 0 6 6 0 0 1-6 6h0a6 6 0 0 1-6-6 0 0 0 0 1 0 0Z"/><path d="M4 13h16M9 9c0-2 2-2 2-4M13 9c0-2 2-2 2-4"/></svg>',
   ayar: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></svg>',
@@ -191,18 +195,13 @@ function ciz() {
       <span class="esit-nokta ${syncDurum}"></span>
       <button class="guncelle ${yeniSurum ? 'var' : ''}" data-eylem="guncelle">${yeniSurum ? `Güncelle (v${kac(yeniSurum.surum)})` : 'Güncelle'}</button>
     </header>
-    <main>${sekme === 'dolap' ? dolapHtml() : sekme === 'tarif' ? tarifHtml() : ayarlarHtml()}</main>
-    ${sekme === 'dolap' ? '<button class="ekle-dugme" data-eylem="ekle" aria-label="Ürün ekle">+</button>' : ''}
+    <main>${
+      sekme === 'dolap' ? dolapHtml() : sekme === 'kutuphane' ? kutuphaneHtml() : sekme === 'tarif' ? tarifHtml() : ayarlarHtml()
+    }</main>
     <nav class="alt">
-      ${(
-        [
-          ['dolap', 'Dolabım', IKON.dolap],
-          ['tarif', 'Tarifler', IKON.tarif],
-          ['ayarlar', 'Ayarlar', IKON.ayar],
-        ] as const
-      )
-        .map(([s, ad, ik]) => `<button class="${sekme === s ? 'secili' : ''}" data-sekme="${s}">${ik}${ad}</button>`)
-        .join('')}
+      ${navDugme('dolap', 'Dolabım', IKON.dolap)}${navDugme('kutuphane', 'Kütüphane', IKON.kutuphane)}
+      <button class="hizli-ekle" data-eylem="ekle" aria-label="Hızlı ekle"><span>+</span>Hızlı ekle</button>
+      ${navDugme('tarif', 'Tarifler', IKON.tarif)}${navDugme('ayarlar', 'Ayarlar', IKON.ayar)}
     </nav>`;
   noktaGuncelle();
   baglaOlaylar();
@@ -214,6 +213,62 @@ const GRUP_BILGI: Record<Grup, { baslik: string; kisa: string; simge: string }> 
   yaklasan: { baslik: 'Son kullanması yaklaşanlar', kisa: 'Yaklaşıyor', simge: '⏳' },
   diger: { baslik: 'Diğerleri', kisa: 'Rahat', simge: '✅' },
 };
+
+function navDugme(s: typeof sekme, ad: string, ik: string): string {
+  return `<button class="${sekme === s ? 'secili' : ''}" data-sekme="${s}">${ik}${ad}</button>`;
+}
+
+/** Ürün görseli: kütüphanede fotoğrafı varsa fotoğraf, yoksa kategori simgesi. */
+function gorselHtml(ad: string, kategori: string): string {
+  const yol = gorselYolu(ad);
+  if (yol) return `<img class="urun-foto" src="${yol}" alt="" loading="lazy">`;
+  return katalogBul(ad)?.simge ?? kategoriSimge(kategori);
+}
+
+// ---------- Kütüphane ----------
+const KUT_GRUPLAR: { ad: string; kategoriler: string[] }[] = [
+  { ad: 'Sebze & Meyve', kategoriler: ['Sebze', 'Meyve'] },
+  { ad: 'Süt & Kahvaltılık', kategoriler: ['Süt ürünü'] },
+  { ad: 'Et & Balık', kategoriler: ['Et / Tavuk / Balık'] },
+  { ad: 'Kiler & Bakliyat', kategoriler: ['Bakliyat / Tahıl', 'Konserve / Sos'] },
+  { ad: 'Baharatlar', kategoriler: ['Baharat'] },
+  { ad: 'İçecek & Dondurulmuş', kategoriler: ['İçecek', 'Dondurulmuş'] },
+];
+
+function kutuphaneHtml(): string {
+  return `
+    <h2 class="baslik">Yiyecek & Malzeme Kütüphanesi</h2>
+    <p class="aciklama">Dokun, birimi ve tahmini tarihi hazır gelsin. ${KATALOG.length} ürün</p>
+    <div class="ara">${IKON.ara}<input type="search" placeholder="Malzeme, meyve, sebze ara…" value="${kac(kutAra)}" data-kut-ara></div>
+    <div class="yerler">${['Tümü', ...KUT_GRUPLAR.map((g) => g.ad)]
+      .map((g) => `<button class="cip ${kutKategori === g ? 'secili' : ''}" data-kut-kat="${kac(g)}">${kac(g)}</button>`)
+      .join('')}</div>
+    <div class="kut-liste">${kutListeHtml()}</div>`;
+}
+
+function kutListeHtml(): string {
+  const q = normal(kutAra);
+  const html = KUT_GRUPLAR.filter((g) => kutKategori === 'Tümü' || kutKategori === g.ad)
+    .map((g) => {
+      const urunler = KATALOG.filter((k) => g.kategoriler.includes(k.kategori) && (!q || normal(k.ad).includes(q)));
+      if (!urunler.length) return '';
+      return `<section class="kut-grup"><h3>${kac(g.ad)}</h3><div class="kut-kartlar">${urunler
+        .map(
+          (k) => `<button class="kut-kart" data-katalog="${kac(k.ad)}">
+            <span class="kut-gorsel">${k.gorsel ? `<img src="./urunler/${k.gorsel}.png" alt="" loading="lazy">` : `<span>${k.simge}</span>`}</span>
+            <span class="kut-ad">${kac(k.ad)}</span>
+            <span class="kut-alt">${kac(k.tur)} · ${omurMetni(k.omur)}</span>
+            <span class="kut-birim">${k.birim}</span>
+          </button>`,
+        )
+        .join('')}</div></section>`;
+    })
+    .join('');
+  return (
+    html ||
+    `<div class="bos"><p>"${kac(kutAra)}" kütüphanede yok.</p><button class="dugme ana" data-eylem="ekle-ara">"${kac(kutAra)}" ekle</button></div>`
+  );
+}
 
 function dolapHtml(): string {
   const hepsi = aktifler();
@@ -292,7 +347,7 @@ function urunHtml(r: Kayit): string {
   const g = grup(u.skt);
   const alt = [u.yer, u.miktar].filter(Boolean).map(kac).join(' · ');
   return `<button class="urun g-${g}" data-urun="${r.id}">
-    <span class="urun-simge" aria-hidden="true">${kategoriSimge(u.kategori)}${g === 'gecti' ? UNLEM : ''}</span>
+    <span class="urun-simge" aria-hidden="true">${gorselHtml(u.ad, u.kategori)}${g === 'gecti' ? UNLEM : ''}</span>
     <span class="bilgi"><span class="ad">${kac(u.ad)}</span><span class="alt">${kac(u.kategori)}${alt ? ' · ' + alt : ''}</span></span>
     <span class="kalan"><b>${kac(durumYazi(u.skt))}</b>${u.skt ? `<small>${tarihGoster(u.skt)}</small>` : ''}</span>
   </button>`;
@@ -315,7 +370,7 @@ function rafHtml(): string {
           .map((r) => {
             const g = grup(r.data.skt);
             return `<button class="kutu g-${g}" data-urun="${r.id}">
-              <span class="buyuk" aria-hidden="true">${kategoriSimge(k)}${g === 'gecti' ? UNLEM : ''}</span>
+              <span class="buyuk" aria-hidden="true">${gorselHtml(r.data.ad, k)}${g === 'gecti' ? UNLEM : ''}</span>
               <span class="ad">${kac(r.data.ad)}</span>
               ${r.data.miktar ? `<span class="mik">${kac(r.data.miktar)}</span>` : ''}
               <span class="rozet">${kac(durumYazi(r.data.skt))}</span>
@@ -440,6 +495,17 @@ function baglaOlaylar() {
   app.querySelectorAll<HTMLButtonElement>('[data-sekme]').forEach(
     (b) => (b.onclick = () => ((sekme = b.dataset.sekme as typeof sekme), window.scrollTo(0, 0), ciz())),
   );
+  const kutAraGirdi = app.querySelector<HTMLInputElement>('[data-kut-ara]');
+  if (kutAraGirdi)
+    kutAraGirdi.oninput = () => {
+      kutAra = kutAraGirdi.value;
+      app.querySelector('.kut-liste')!.innerHTML = kutListeHtml();
+      kutKartBagla();
+    };
+  app.querySelectorAll<HTMLButtonElement>('[data-kut-kat]').forEach(
+    (b) => (b.onclick = () => ((kutKategori = b.dataset.kutKat!), ciz())),
+  );
+  kutKartBagla();
   app.querySelectorAll<HTMLButtonElement>('[data-gorunum]').forEach(
     (b) =>
       (b.onclick = () => {
@@ -504,6 +570,14 @@ function baglaOlaylar() {
   if (ice) ice.onchange = () => ice.files?.[0] && yedekYukle(ice.files[0]);
 
   app.querySelectorAll<HTMLButtonElement>('[data-eylem]').forEach((b) => (b.onclick = () => eylem(b.dataset.eylem!)));
+}
+
+function kutKartBagla() {
+  app.querySelectorAll<HTMLButtonElement>('[data-katalog]').forEach(
+    (b) => (b.onclick = () => formAc(null, KATALOG.find((k) => k.ad === b.dataset.katalog))),
+  );
+  const ekleAra = app.querySelector<HTMLButtonElement>('[data-eylem="ekle-ara"]');
+  if (ekleAra) ekleAra.onclick = () => formAc(null, undefined, kutAra.trim());
 }
 
 async function eylem(ad: string) {
@@ -592,10 +666,22 @@ function acilisGoster() {
 }
 
 // ---------- Ürün formu ----------
-function formAc(kayit: Kayit | null) {
+function formAc(kayit: Kayit | null, katalog?: KatalogUrun, adOn?: string) {
   const u: Urun = kayit
     ? { ...kayit.data }
-    : { ad: '', kategori: 'Diğer', yer: yerFiltre !== 'Tümü' ? yerFiltre : veri.settings.data.yerler[0], eklenme: simdi() };
+    : katalog
+      ? {
+          ad: katalog.ad,
+          kategori: katalog.kategori,
+          yer: katalog.yer,
+          skt: gunEkle(bugunStr(), katalog.omur),
+          miktar: `${katalog.birim === 'g' ? 100 : katalog.birim === 'ml' ? 200 : 1} ${katalog.birim}`,
+          eklenme: simdi(),
+        }
+      : { ad: adOn ?? '', kategori: 'Diğer', yer: yerFiltre !== 'Tümü' ? yerFiltre : veri.settings.data.yerler[0], eklenme: simdi() };
+  const m = miktarCoz(u.miktar);
+  let birimElle = !!(kayit && m.birim);
+  const baslangicBirim = m.birim ?? birimOner(u.ad, u.kategori);
   const yerler = veri.settings.data.yerler.includes(u.yer) ? veri.settings.data.yerler : [...veri.settings.data.yerler, u.yer];
   const tumKategoriler = [...KATEGORILER, ...veri.settings.data.kategoriler.filter((k) => !(KATEGORILER as readonly string[]).includes(k))];
   if (!tumKategoriler.includes(u.kategori)) tumKategoriler.push(u.kategori);
@@ -605,7 +691,8 @@ function formAc(kayit: Kayit | null) {
     <div class="tutamak"></div>
     <div class="sayfa-ust"><h2>${kayit ? 'Ürünü düzenle' : 'Ürün ekle'}</h2><button class="kapat" data-f="kapat" aria-label="Kapat">✕</button></div>
     <label class="alan">Ürün adı</label>
-    <div class="ad-satir"><div class="ikonlu" style="flex:1"><span class="on-simge" data-f="ad-simge" style="font-size:20px">${kategoriSimge(u.kategori)}</span><input class="girdi" data-f="ad" value="${kac(u.ad)}" placeholder="ör. Pul biber, Domates, Yoğurt" enterkeyhint="done"></div>
+    <div class="ad-satir"><div class="ikonlu" style="flex:1"><span class="on-simge ad-simge" data-f="ad-simge"></span><input class="girdi" data-f="ad" value="${kac(u.ad)}" placeholder="ör. Pul biber, Domates, Yoğurt" enterkeyhint="done" list="kilerim-katalog" autocomplete="off"></div>
+      <datalist id="kilerim-katalog">${KATALOG.map((k) => `<option value="${kac(k.ad)}"></option>`).join('')}</datalist>
       <button class="simge-dugme" data-f="barkod" aria-label="Barkod okut">${IKON.barkod}</button></div>
     <div class="ipucu" data-f="barkod-bilgi">${u.barkod ? `Barkod: ${kac(u.barkod)}` : ''}</div>
     <div class="iki">
@@ -621,7 +708,10 @@ function formAc(kayit: Kayit | null) {
     </div>
     <div class="ipucu" data-f="tahmin-bilgi"></div>
     <div class="iki">
-      <div><label class="alan">Miktar</label><input class="girdi" data-f="miktar" value="${kac(u.miktar ?? '')}" placeholder="ör. 1 kg, 3 adet"></div>
+      <div><label class="alan">Miktar</label><div class="miktar-satir">
+        <input class="girdi" data-f="miktar" value="${kac(m.sayi)}" placeholder="1" inputmode="decimal">
+        <select class="girdi" data-f="birim" aria-label="Birim">${BIRIMLER.map((b) => `<option ${b === baslangicBirim ? 'selected' : ''}>${b}</option>`).join('')}</select>
+      </div></div>
       <div><label class="alan">Not</label><input class="girdi" data-f="not" value="${kac(u.not ?? '')}" placeholder="İsteğe bağlı"></div>
     </div>
     <div class="form-alt">
@@ -637,19 +727,35 @@ function formAc(kayit: Kayit | null) {
   if (!kayit) setTimeout(() => $<HTMLInputElement>('ad').focus(), 250);
 
   const secimler = { kategori: secimBagla(perde, 'kategori', () => tahminGoster()), yer: secimBagla(perde, 'yer') };
-  const tahminGoster = () => {
+  const omurBul = () => {
+    const kat = katalogBul($<HTMLInputElement>('ad').value);
     const k = secimler.kategori.deger() || 'Diğer';
-    $('tahmin-bilgi').innerHTML = `<span class="bilgi-i">${IKON.bilgi}</span>"Tahmini": paketinde tarih yazmayan ürünler için ${kac(k)} kategorisinde yaklaşık ${TAHMINI_OMUR[k] ?? 30} gün olarak ayarlanır.`;
-    $('ad-simge').textContent = kategoriSimge(k);
+    return kat ? { gun: kat.omur, ad: kat.ad } : { gun: TAHMINI_OMUR[k] ?? 30, ad: `${k} kategorisi` };
+  };
+  const tahminGoster = () => {
+    const o = omurBul();
+    $('tahmin-bilgi').innerHTML = `<span class="bilgi-i">${IKON.bilgi}</span>"Tahmini": paketinde tarih yazmayan ürünler için ${kac(o.ad)} → yaklaşık ${o.gun} gün.`;
+    const ad = $<HTMLInputElement>('ad').value;
+    $('ad-simge').innerHTML = gorselHtml(ad, secimler.kategori.deger() || 'Diğer');
+    if (!birimElle) $<HTMLSelectElement>('birim').value = birimOner(ad, secimler.kategori.deger() || 'Diğer');
   };
   tahminGoster();
+  $<HTMLSelectElement>('birim').onchange = () => (birimElle = true);
+  // Kütüphanedeki bir ürün yazılınca kategori, yer ve birim kendiliğinden gelsin (yeni üründe)
+  $<HTMLInputElement>('ad').oninput = () => {
+    const kat = katalogBul($<HTMLInputElement>('ad').value);
+    if (kat && !kayit) {
+      secimler.kategori.ayarla(kat.kategori);
+      secimler.yer.ayarla(kat.yer);
+    }
+    tahminGoster();
+  };
 
   perde.querySelectorAll<HTMLButtonElement>('[data-gun]').forEach(
     (b) => (b.onclick = () => ($<HTMLInputElement>('skt').value = gunEkle(bugunStr(), Number(b.dataset.gun)))),
   );
   $('tahmini').onclick = () => {
-    const k = secimler.kategori.deger();
-    $<HTMLInputElement>('skt').value = gunEkle(bugunStr(), TAHMINI_OMUR[k] ?? 30);
+    $<HTMLInputElement>('skt').value = gunEkle(bugunStr(), omurBul().gun);
   };
   $('tarihsiz').onclick = () => ($<HTMLInputElement>('skt').value = '');
 
@@ -700,7 +806,9 @@ function formAc(kayit: Kayit | null) {
       kategori,
       yer,
       skt: $<HTMLInputElement>('skt').value || undefined,
-      miktar: $<HTMLInputElement>('miktar').value.trim() || undefined,
+      miktar: $<HTMLInputElement>('miktar').value.trim()
+        ? `${$<HTMLInputElement>('miktar').value.trim()} ${$<HTMLSelectElement>('birim').value}`
+        : undefined,
       not: $<HTMLInputElement>('not').value.trim() || undefined,
     };
   };

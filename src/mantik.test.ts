@@ -172,3 +172,36 @@ describe('simgeler', () => {
     expect(TARIFLER.filter((t) => tarifSimge(t.ad) === '🍽️')).toEqual([]);
   });
 });
+
+describe('kütüphane ve birimler', async () => {
+  const { birimOner, katalogBul, miktarCoz, KATALOG } = await import('./katalog');
+  it('sıvılar litre, yumurta adet, sebze kilo, maydanoz bağ', () => {
+    expect(birimOner('Süt', 'Süt ürünü')).toBe('lt');
+    expect(birimOner('Portakal suyu', 'Diğer')).toBe('lt');
+    expect(birimOner('Ayçiçek yağı', 'Diğer')).toBe('lt');
+    expect(birimOner('Yumurta', 'Diğer')).toBe('adet');
+    expect(birimOner('Köy yumurtası', 'Diğer')).toBe('adet');
+    expect(birimOner('Domates', 'Sebze')).toBe('kg');
+    expect(birimOner('Bamya', 'Sebze')).toBe('kg');
+    expect(birimOner('Maydanoz', 'Sebze')).toBe('bağ');
+  });
+  it('ada göre doğru ürün bulunur, benzer adlar karışmaz', () => {
+    expect(katalogBul('Süzme yoğurt')?.ad).toBe('Yoğurt');
+    expect(katalogBul('Dana sucuk')?.ad).toBe('Sucuk');
+    expect(katalogBul('Pul biber')?.ad).toBe('Pul biber');
+    expect(katalogBul('Biber salçası')?.ad).toBe('Biber salçası');
+    expect(katalogBul('Kırmızı biber')).toBeUndefined();
+  });
+  it('eski miktar yazıları ayrıştırılır', () => {
+    expect(miktarCoz('1,5 kg')).toEqual({ sayi: '1,5', birim: 'kg' });
+    expect(miktarCoz('1 demet')).toEqual({ sayi: '1', birim: 'bağ' });
+    expect(miktarCoz('3 adet')).toEqual({ sayi: '3', birim: 'adet' });
+    expect(miktarCoz('yarım paket')).toEqual({ sayi: 'yarım paket' });
+  });
+  it('kütüphanede aynı ad iki kez yok ve görseller mevcut', async () => {
+    const adlar = KATALOG.map((k) => k.ad);
+    expect(new Set(adlar).size).toBe(adlar.length);
+    const fs = await import('node:fs');
+    for (const k of KATALOG) if (k.gorsel) expect(fs.existsSync(`public/urunler/${k.gorsel}.png`), k.gorsel).toBe(true);
+  });
+});

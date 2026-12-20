@@ -1,7 +1,7 @@
 {
   "name": "kilerim",
   "private": true,
-  "version": "1.2.0",
+  "version": "1.3.0",
   "description": "Kilerim: evdeki gıdaların son kullanma tarihi takibi",
   "type": "module",
   "scripts": {
