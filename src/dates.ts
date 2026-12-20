@@ -31,6 +31,16 @@ export function durum(skt: string | undefined, bugun: string = bugunStr()): Duru
   return 'iyi';
 }
 
+export type Grup = 'gecti' | 'yaklasan' | 'diger';
+
+/** Ana sayfa grupları: geçmiş (kırmızı), 7 gün içinde yaklaşan (sarı), diğerleri (yeşil). */
+export function grup(skt: string | undefined, bugun: string = bugunStr()): Grup {
+  const d = durum(skt, bugun);
+  if (d === 'gecti') return 'gecti';
+  if (d === 'kritik' || d === 'yakin') return 'yaklasan';
+  return 'diger';
+}
+
 export function kalanMetin(skt: string | undefined, bugun: string = bugunStr()): string {
   if (!skt) return 'Tarih yok';
   const k = kalanGun(skt, bugun);

@@ -1,11 +1,12 @@
 import './style.css';
-import { bugunStr, durum, gunEkle, kalanGun, kalanMetin, tarihGoster, type Durum } from './dates';
+import { bugunStr, grup, gunEkle, kalanGun, kalanMetin, tarihGoster, type Grup } from './dates';
 import {
   KATEGORILER,
   birlestir,
   TAHMINI_OMUR,
   cihazId,
   duzelt,
+  kategoriSimge,
   kaydet,
   simdi,
   uuid,
@@ -43,7 +44,7 @@ import {
 let veri: Veri = yukle();
 let sekme: 'dolap' | 'tarif' | 'ayarlar' = 'dolap';
 let yerFiltre = 'Tümü';
-let durumFiltre: Durum | null = null;
+let grupFiltre: Grup | null = null;
 let arama = '';
 let syncDurum: SyncDurum = syncAyarOku() ? 'bekliyor' : 'kapali';
 let syncMesaj = '';
@@ -203,32 +204,34 @@ function ciz() {
   window.scrollTo(0, kaydirma);
 }
 
+const GRUP_BILGI: Record<Grup, { baslik: string; kisa: string; simge: string }> = {
+  gecti: { baslik: 'Tarihi geçenler', kisa: 'Tarihi geçti', simge: '⛔' },
+  yaklasan: { baslik: 'Son kullanması yaklaşanlar', kisa: 'Yaklaşıyor', simge: '⏳' },
+  diger: { baslik: 'Diğerleri', kisa: 'Rahat', simge: '✅' },
+};
+
 function dolapHtml(): string {
   const hepsi = aktifler();
-  const say = (d: Durum) => hepsi.filter((r) => durum(r.data.skt) === d).length;
-  const yerSayisi = (y: string) => hepsi.filter((r) => r.data.yer === y).length;
-  const q = arama.toLocaleLowerCase('tr').trim();
-  const liste = hepsi
-    .filter((r) => yerFiltre === 'Tümü' || r.data.yer === yerFiltre)
-    .filter((r) => !durumFiltre || durum(r.data.skt) === durumFiltre)
-    .filter(
-      (r) =>
-        !q ||
-        [r.data.ad, r.data.kategori, r.data.not, r.data.yer].some((x) => (x || '').toLocaleLowerCase('tr').includes(q)),
-    )
-    .sort(sirala);
-
   if (hepsi.length === 0) {
-    return `<div class="bos"><div class="simge">🫙</div><h2>Dolabın boş</h2>
+    return `<div class="bos kart-bos"><div class="simge">🫙</div><h2>Dolabın boş</h2>
       <p>Sağ alttaki <b>+</b> ile ilk ürününü ekle. Barkodu okutabilir, son kullanma tarihini kameraya gösterebilirsin.</p></div>`;
   }
+  const say = (g: Grup) => hepsi.filter((r) => grup(r.data.skt) === g).length;
+  const yerSayisi = (y: string) => hepsi.filter((r) => r.data.yer === y).length;
   const yerler = ['Tümü', ...veri.settings.data.yerler];
+  for (const r of hepsi) if (!yerler.includes(r.data.yer)) yerler.push(r.data.yer);
   return `
-    <div class="ozet">
-      <button class="gecti ${durumFiltre === 'gecti' ? 'secili' : ''}" data-durum="gecti"><b>${say('gecti')}</b><span>Tarihi geçti</span></button>
-      <button class="kritik ${durumFiltre === 'kritik' ? 'secili' : ''}" data-durum="kritik"><b>${say('kritik')}</b><span>3 gün içinde</span></button>
-      <button class="yakin ${durumFiltre === 'yakin' ? 'secili' : ''}" data-durum="yakin"><b>${say('yakin')}</b><span>7 gün içinde</span></button>
-    </div>
+    <section class="ozet-kart">
+      <div class="ozet-ust"><span>Bugün dolabında</span><b>${hepsi.length} ürün</b></div>
+      <div class="ozet">
+        ${(['gecti', 'yaklasan', 'diger'] as Grup[])
+          .map(
+            (g) => `<button class="stat g-${g} ${grupFiltre === g ? 'secili' : ''}" data-grup="${g}">
+              <b>${say(g)}</b><span>${GRUP_BILGI[g].kisa}</span></button>`,
+          )
+          .join('')}
+      </div>
+    </section>
     <div class="ara">${IKON.ara}<input type="search" placeholder="Ürün ara" value="${kac(arama)}" data-ara></div>
     <div class="yerler">${yerler
       .map(
@@ -236,29 +239,47 @@ function dolapHtml(): string {
           `<button class="cip ${yerFiltre === y ? 'secili' : ''}" data-yer="${kac(y)}">${kac(y)}<small>${y === 'Tümü' ? hepsi.length : yerSayisi(y)}</small></button>`,
       )
       .join('')}</div>
-    <div class="liste">${
-      liste.length
-        ? liste.map(urunHtml).join('')
-        : '<div class="bos"><p>Bu filtreye uyan ürün yok.</p></div>'
-    }</div>`;
+    <div class="liste">${listeHtml()}</div>`;
+}
+
+function listeHtml(): string {
+  const q = arama.toLocaleLowerCase('tr').trim();
+  const liste = aktifler()
+    .filter((r) => yerFiltre === 'Tümü' || r.data.yer === yerFiltre)
+    .filter(
+      (r) =>
+        !q ||
+        [r.data.ad, r.data.kategori, r.data.not, r.data.yer].some((x) => (x || '').toLocaleLowerCase('tr').includes(q)),
+    )
+    .sort(sirala);
+  const gruplar = (['gecti', 'yaklasan', 'diger'] as Grup[]).filter((g) => !grupFiltre || grupFiltre === g);
+  const html = gruplar
+    .map((g) => {
+      const urunler = liste.filter((r) => grup(r.data.skt) === g);
+      if (!urunler.length) return '';
+      return `<section class="grup g-${g}">
+        <h2 class="grup-baslik"><span>${GRUP_BILGI[g].simge}</span>${GRUP_BILGI[g].baslik}<small>${urunler.length}</small></h2>
+        <div class="kartlar">${urunler.map(urunHtml).join('')}</div>
+      </section>`;
+    })
+    .join('');
+  return html || '<div class="bos"><p>Bu filtreye uyan ürün yok.</p></div>';
 }
 
 function urunHtml(r: Kayit): string {
   const u = r.data;
-  const d = durum(u.skt);
-  const alt = [u.yer, u.kategori, u.miktar].filter(Boolean).map(kac).join(' · ');
-  return `<button class="urun d-${d}" data-urun="${r.id}">
-    <div class="bilgi"><div class="ad">${kac(u.ad)}</div><div class="alt">${alt}</div></div>
-    <div class="kalan"><b>${kac(kalanMetin(u.skt))}</b>${u.skt ? `<small>${tarihGoster(u.skt)}</small>` : ''}</div>
+  const g = grup(u.skt);
+  const alt = [u.yer, u.miktar].filter(Boolean).map(kac).join(' · ');
+  return `<button class="urun g-${g}" data-urun="${r.id}">
+    <span class="urun-simge" aria-hidden="true">${kategoriSimge(u.kategori)}</span>
+    <span class="bilgi"><span class="ad">${kac(u.ad)}</span><span class="alt">${kac(u.kategori)}${alt ? ' · ' + alt : ''}</span></span>
+    <span class="kalan"><b>${kac(kalanMetin(u.skt))}</b>${u.skt ? `<small>${tarihGoster(u.skt)}</small>` : ''}</span>
   </button>`;
 }
 
 function tarifHtml(): string {
   const oneriler = tarifOner(veri.records);
-  const acilSayisi = aktifler().filter((r) => {
-    const d = durum(r.data.skt);
-    return d === 'kritik' || d === 'yakin';
-  }).length;
+  const acilSayisi = aktifler().filter((r) => grup(r.data.skt) === 'yaklasan').length;
   let govde: string;
   if (oneriler.length === 0) {
     govde = `<div class="bos"><div class="simge">🍲</div><h2>Şimdilik öneri yok</h2>
@@ -289,7 +310,7 @@ function tarifHtml(): string {
       .join('');
   }
   return `<h2 class="baslik">Ne pişirsem?</h2>
-    <p class="aciklama">Tarihi yaklaşan ürünlerini kullanan basit tarifler. Turuncu etiketler acil olanlar, gri olanlar evde görünmeyen malzemeler.</p>${govde}`;
+    <p class="aciklama">Tarihi yaklaşan ürünlerini kullanan basit tarifler. Sarı etiketler acil olanlar, gri olanlar evde görünmeyen malzemeler.</p>${govde}`;
 }
 
 function ayarlarHtml(): string {
@@ -332,6 +353,13 @@ function ayarlarHtml(): string {
         .join('')}
       <div class="satir" style="margin-top:10px"><input class="girdi" style="flex:1" data-yeni-yer placeholder="Yeni yer (ör. Balkon)"><button class="dugme" data-eylem="yer-ekle">Ekle</button></div>
     </div>
+    ${
+      veri.settings.data.kategoriler.length
+        ? `<div class="bolum"><h3>Kendi kategorilerin</h3>${veri.settings.data.kategoriler
+            .map((k, i) => `<div class="yer-satir"><span>${kategoriSimge(k)} ${kac(k)}</span><button data-kat-sil="${i}">Kaldır</button></div>`)
+            .join('')}<p class="ipucu">Yeni kategoriyi ürün eklerken "Kendin yaz" ile ekleyebilirsin.</p></div>`
+        : ''
+    }
     <div class="bolum">
       <h3>Yedek</h3>
       <p class="aciklama" style="margin:0 0 10px">Listeyi dosya olarak kaydet ya da yedekten geri yükle.</p>
@@ -355,11 +383,11 @@ function baglaOlaylar() {
   app.querySelectorAll<HTMLButtonElement>('[data-yer]').forEach(
     (b) => (b.onclick = () => ((yerFiltre = b.dataset.yer!), ciz())),
   );
-  app.querySelectorAll<HTMLButtonElement>('[data-durum]').forEach(
+  app.querySelectorAll<HTMLButtonElement>('[data-grup]').forEach(
     (b) =>
       (b.onclick = () => {
-        const d = b.dataset.durum as Durum;
-        durumFiltre = durumFiltre === d ? null : d;
+        const g = b.dataset.grup as Grup;
+        grupFiltre = grupFiltre === g ? null : g;
         ciz();
       }),
   );
@@ -370,10 +398,7 @@ function baglaOlaylar() {
   if (ara)
     ara.oninput = () => {
       arama = ara.value;
-      const liste = app.querySelector('.liste')!;
-      const gecici = document.createElement('div');
-      gecici.innerHTML = dolapHtml();
-      liste.replaceWith(gecici.querySelector('.liste')!);
+      app.querySelector('.liste')!.innerHTML = listeHtml();
       app.querySelectorAll<HTMLButtonElement>('[data-urun]').forEach(
         (b) => (b.onclick = () => formAc(veri.records.find((r) => r.id === b.dataset.urun) ?? null)),
       );
@@ -389,6 +414,14 @@ function baglaOlaylar() {
         veri.settings.data.yerler.splice(i, 1);
         veri.settings.updatedAt = simdi();
         if (yerFiltre === y) yerFiltre = 'Tümü';
+        degisti();
+      }),
+  );
+  app.querySelectorAll<HTMLButtonElement>('[data-kat-sil]').forEach(
+    (b) =>
+      (b.onclick = () => {
+        veri.settings.data.kategoriler.splice(Number(b.dataset.katSil), 1);
+        veri.settings.updatedAt = simdi();
         degisti();
       }),
   );
@@ -475,6 +508,8 @@ function formAc(kayit: Kayit | null) {
     ? { ...kayit.data }
     : { ad: '', kategori: 'Diğer', yer: yerFiltre !== 'Tümü' ? yerFiltre : veri.settings.data.yerler[0], eklenme: simdi() };
   const yerler = veri.settings.data.yerler.includes(u.yer) ? veri.settings.data.yerler : [...veri.settings.data.yerler, u.yer];
+  const tumKategoriler = [...KATEGORILER, ...veri.settings.data.kategoriler.filter((k) => !(KATEGORILER as readonly string[]).includes(k))];
+  if (!tumKategoriler.includes(u.kategori)) tumKategoriler.push(u.kategori);
   const perde = document.createElement('div');
   perde.className = 'perde';
   perde.innerHTML = `<div class="sayfa" role="dialog" aria-modal="true">
@@ -485,12 +520,8 @@ function formAc(kayit: Kayit | null) {
       <button class="simge-dugme" data-f="barkod" aria-label="Barkod okut">${IKON.barkod}</button></div>
     <div class="ipucu" data-f="barkod-bilgi">${u.barkod ? `Barkod: ${kac(u.barkod)}` : ''}</div>
     <div class="iki">
-      <div><label class="alan">Kategori</label><select class="girdi" data-f="kategori">${KATEGORILER.map(
-        (k) => `<option ${k === u.kategori ? 'selected' : ''}>${k}</option>`,
-      ).join('')}</select></div>
-      <div><label class="alan">Yeri</label><select class="girdi" data-f="yer">${yerler
-        .map((y) => `<option ${y === u.yer ? 'selected' : ''}>${kac(y)}</option>`)
-        .join('')}</select></div>
+      <div><label class="alan">Kategori</label>${secimHtml('kategori', tumKategoriler, u.kategori, 'ör. Kahvaltılık')}</div>
+      <div><label class="alan">Yeri</label>${secimHtml('yer', yerler, u.yer, 'ör. Balkon dolabı')}</div>
     </div>
     <label class="alan">Son kullanma tarihi</label>
     <div class="ad-satir"><input class="girdi" type="date" data-f="skt" value="${kac(u.skt ?? '')}">
@@ -516,18 +547,18 @@ function formAc(kayit: Kayit | null) {
   $('kapat').onclick = kapat;
   if (!kayit) setTimeout(() => $<HTMLInputElement>('ad').focus(), 250);
 
+  const secimler = { kategori: secimBagla(perde, 'kategori', () => tahminGoster()), yer: secimBagla(perde, 'yer') };
   const tahminGoster = () => {
-    const k = $<HTMLSelectElement>('kategori').value;
+    const k = secimler.kategori.deger() || 'Diğer';
     $('tahmin-bilgi').textContent = `"Tahmini": ${k} için yaklaşık ${TAHMINI_OMUR[k] ?? 30} gün (paketinde tarih yazmayan ürünler için).`;
   };
   tahminGoster();
-  $<HTMLSelectElement>('kategori').onchange = tahminGoster;
 
   perde.querySelectorAll<HTMLButtonElement>('[data-gun]').forEach(
     (b) => (b.onclick = () => ($<HTMLInputElement>('skt').value = gunEkle(bugunStr(), Number(b.dataset.gun)))),
   );
   $('tahmini').onclick = () => {
-    const k = $<HTMLSelectElement>('kategori').value;
+    const k = secimler.kategori.deger();
     $<HTMLInputElement>('skt').value = gunEkle(bugunStr(), TAHMINI_OMUR[k] ?? 30);
   };
   $('tarihsiz').onclick = () => ($<HTMLInputElement>('skt').value = '');
@@ -540,7 +571,7 @@ function formAc(kayit: Kayit | null) {
       const bilgi = bilinen ?? (await barkodUrun(kod));
       if (bilgi) {
         if (!$<HTMLInputElement>('ad').value.trim()) $<HTMLInputElement>('ad').value = bilgi.ad;
-        if (bilgi.kategori) $<HTMLSelectElement>('kategori').value = bilgi.kategori;
+        if (bilgi.kategori) secimler.kategori.ayarla(bilgi.kategori);
         tahminGoster();
         $('barkod-bilgi').textContent = `Barkod: ${kod} · ${bilgi.ad}`;
       } else {
@@ -557,11 +588,27 @@ function formAc(kayit: Kayit | null) {
       $<HTMLInputElement>('ad').focus();
       return null;
     }
+    const kategori = secimler.kategori.deger();
+    const yer = secimler.yer.deger();
+    if (!kategori || !yer) {
+      toast(!kategori ? 'Kategoriyi yaz' : 'Yeri yaz');
+      return null;
+    }
+    // Elle yazılan yeni kategori ve yer bir sonraki sefere listede çıksın
+    const ayar = veri.settings.data;
+    if (!(KATEGORILER as readonly string[]).includes(kategori) && !ayar.kategoriler.includes(kategori)) {
+      ayar.kategoriler.push(kategori);
+      veri.settings.updatedAt = simdi();
+    }
+    if (!ayar.yerler.includes(yer)) {
+      ayar.yerler.push(yer);
+      veri.settings.updatedAt = simdi();
+    }
     return {
       ...u,
       ad,
-      kategori: $<HTMLSelectElement>('kategori').value,
-      yer: $<HTMLSelectElement>('yer').value,
+      kategori,
+      yer,
       skt: $<HTMLInputElement>('skt').value || undefined,
       miktar: $<HTMLInputElement>('miktar').value.trim() || undefined,
       not: $<HTMLInputElement>('not').value.trim() || undefined,
@@ -578,6 +625,55 @@ function formAc(kayit: Kayit | null) {
     $('sil').onclick = () => (kapat(), urunSil(kayit.id, `${kayit.data.ad} silindi`));
     $('bitti').onclick = () => (kapat(), urunSil(kayit.id, `${kayit.data.ad} kullanıldı olarak işaretlendi`));
   }
+}
+
+// Liste + "Kendin yaz" seçimi (kategori ve yer için)
+const ELLE = '__elle__';
+
+function secimHtml(ad: string, secenekler: string[], secili: string, ornek: string): string {
+  return `<div class="secim" data-secim="${ad}">
+    <select class="girdi">${secenekler
+      .map((x) => `<option value="${kac(x)}" ${x === secili ? 'selected' : ''}>${kac(x)}</option>`)
+      .join('')}<option value="${ELLE}">✎ Kendin yaz…</option></select>
+    <div class="elle gizli"><input class="girdi" placeholder="${kac(ornek)}" maxlength="40"><button type="button" class="listeye">Listeden seç</button></div>
+  </div>`;
+}
+
+function secimBagla(kok: HTMLElement, ad: string, degisince?: () => void) {
+  const kutu = kok.querySelector<HTMLElement>(`[data-secim="${ad}"]`)!;
+  const sec = kutu.querySelector('select')!;
+  const elle = kutu.querySelector<HTMLElement>('.elle')!;
+  const girdi = elle.querySelector('input')!;
+  let onceki = sec.value;
+  const elleMi = () => !elle.classList.contains('gizli');
+  sec.onchange = () => {
+    if (sec.value === ELLE) {
+      sec.classList.add('gizli');
+      elle.classList.remove('gizli');
+      girdi.value = '';
+      girdi.focus();
+    } else onceki = sec.value;
+    degisince?.();
+  };
+  girdi.oninput = () => degisince?.();
+  elle.querySelector<HTMLButtonElement>('.listeye')!.onclick = () => {
+    elle.classList.add('gizli');
+    sec.classList.remove('gizli');
+    sec.value = onceki;
+    degisince?.();
+  };
+  return {
+    deger: () => (elleMi() ? girdi.value.trim().replace(/\s+/g, ' ') : sec.value),
+    ayarla: (v: string) => {
+      if (![...sec.options].some((o) => o.value === v)) {
+        const o = new Option(v, v);
+        sec.insertBefore(o, sec.lastElementChild);
+      }
+      sec.value = onceki = v;
+      elle.classList.add('gizli');
+      sec.classList.remove('gizli');
+    },
+  };
 }
 
 // ---------- Kamera ekranı ----------

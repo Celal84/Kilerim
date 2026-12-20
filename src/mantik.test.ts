@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { durum, gunEkle, kalanGun, kalanMetin, metindenTarihler } from './dates';
-import { birlestir, bosVeri, type Kayit, type Veri } from './store';
+import { durum, grup, gunEkle, kalanGun, kalanMetin, metindenTarihler } from './dates';
+import { birlestir, bosVeri, duzelt, type Kayit, type Veri } from './store';
 import { tarifOner } from './recipes';
 import { gistIdTemizle } from './sync';
 
@@ -149,5 +149,20 @@ describe('Gist eşitleme akışı', () => {
     } finally {
       globalThis.fetch = eski;
     }
+  });
+});
+
+describe('ana sayfa grupları ve kendi kategoriler', () => {
+  it('geçmiş kırmızı, 7 güne kadar yaklaşan, sonrası ve tarihsiz diğer', () => {
+    expect(grup('2026-12-19', BUGUN)).toBe('gecti');
+    expect(grup('2026-12-20', BUGUN)).toBe('yaklasan');
+    expect(grup('2026-12-27', BUGUN)).toBe('yaklasan');
+    expect(grup('2026-12-28', BUGUN)).toBe('diger');
+    expect(grup(undefined, BUGUN)).toBe('diger');
+  });
+  it('eski veride kategoriler alanı yoksa boş liste olur', () => {
+    const v = duzelt({ records: [], settings: { updatedAt: '', data: { yerler: ['Kiler'], barkodlar: {} } } } as never);
+    expect(v.settings.data.kategoriler).toEqual([]);
+    expect(v.settings.data.yerler).toEqual(['Kiler']);
   });
 });

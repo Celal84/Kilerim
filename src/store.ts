@@ -20,6 +20,8 @@ export interface Kayit {
 
 export interface Ayarlar {
   yerler: string[];
+  /** Kullanıcının kendi yazdığı kategoriler (hazır listeye ek). */
+  kategoriler: string[];
   barkodlar: Record<string, { ad: string; kategori?: string }>;
 }
 
@@ -61,6 +63,24 @@ export const TAHMINI_OMUR: Record<string, number> = {
   Diğer: 30,
 };
 
+export const KATEGORI_SIMGE: Record<string, string> = {
+  Baharat: '🌶️',
+  Meyve: '🍎',
+  Sebze: '🥕',
+  'Süt ürünü': '🥛',
+  'Et / Tavuk / Balık': '🍗',
+  'Bakliyat / Tahıl': '🌾',
+  'Konserve / Sos': '🥫',
+  Atıştırmalık: '🍪',
+  İçecek: '🧃',
+  Dondurulmuş: '🧊',
+  Diğer: '📦',
+};
+
+export function kategoriSimge(k: string): string {
+  return KATEGORI_SIMGE[k] ?? '🏷️';
+}
+
 export const VARSAYILAN_YERLER = ['Buzdolabı', 'Derin dondurucu', 'Kiler', 'Baharat dolabı', 'Meyve sebze sepeti'];
 
 const ANAHTAR = 'kilerim.veri';
@@ -90,7 +110,7 @@ export function bosVeri(): Veri {
     updatedAt: new Date(0).toISOString(),
     updatedBy: '',
     records: [],
-    settings: { updatedAt: new Date(0).toISOString(), data: { yerler: [...VARSAYILAN_YERLER], barkodlar: {} } },
+    settings: { updatedAt: new Date(0).toISOString(), data: { yerler: [...VARSAYILAN_YERLER], kategoriler: [], barkodlar: {} } },
   };
 }
 
@@ -118,6 +138,7 @@ export function duzelt(v: Partial<Veri> | null | undefined): Veri {
       updatedAt: v.settings?.updatedAt ?? b.settings.updatedAt,
       data: {
         yerler: Array.isArray(ayar?.yerler) && ayar!.yerler.length ? ayar!.yerler : b.settings.data.yerler,
+        kategoriler: Array.isArray(ayar?.kategoriler) ? ayar!.kategoriler.filter((k) => typeof k === 'string') : [],
         barkodlar: ayar?.barkodlar && typeof ayar.barkodlar === 'object' ? ayar.barkodlar : {},
       },
     },
