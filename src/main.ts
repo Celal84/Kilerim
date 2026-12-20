@@ -7,6 +7,7 @@ import {
   cihazId,
   duzelt,
   kategoriSimge,
+  yerSimge,
   kaydet,
   simdi,
   uuid,
@@ -15,7 +16,8 @@ import {
   type Urun,
   type Veri,
 } from './store';
-import { tarifOner } from './recipes';
+import { tarifOner, tarifSimge } from './recipes';
+import { temaUygula, temaOku, temaYaz, TEMALAR, type Tema } from './tema';
 import {
   SyncHatasi,
   baglantiTest,
@@ -46,6 +48,7 @@ let sekme: 'dolap' | 'tarif' | 'ayarlar' = 'dolap';
 let yerFiltre = 'Tümü';
 let grupFiltre: Grup | null = null;
 let arama = '';
+let gorunum: 'liste' | 'raf' = localStorage.getItem('kilerim.gorunum') === 'raf' ? 'raf' : 'liste';
 let syncDurum: SyncDurum = syncAyarOku() ? 'bekliyor' : 'kapali';
 let syncMesaj = '';
 let yeniSurum: YeniSurum | null = null;
@@ -64,6 +67,8 @@ const IKON = {
   tarif: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M6 13h12a0 0 0 0 1 0 0 6 6 0 0 1-6 6h0a6 6 0 0 1-6-6 0 0 0 0 1 0 0Z"/><path d="M4 13h16M9 9c0-2 2-2 2-4M13 9c0-2 2-2 2-4"/></svg>',
   ayar: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1Z"/></svg>',
   barkod: '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2M7 8v8M10 8v8M13 8v8M17 8v8"/></svg>',
+  takvim: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>',
+  bilgi: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg>',
   kamera: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="vertical-align:-3px"><path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/></svg>',
 };
 
@@ -232,6 +237,10 @@ function dolapHtml(): string {
           .join('')}
       </div>
     </section>
+    <div class="gorunum" role="tablist">
+      <button class="${gorunum === 'liste' ? 'secili' : ''}" data-gorunum="liste">☰ Liste</button>
+      <button class="${gorunum === 'raf' ? 'secili' : ''}" data-gorunum="raf">🗄️ Sanal dolap</button>
+    </div>
     <div class="ara">${IKON.ara}<input type="search" placeholder="Ürün ara" value="${kac(arama)}" data-ara></div>
     <div class="yerler">${yerler
       .map(
@@ -242,9 +251,9 @@ function dolapHtml(): string {
     <div class="liste">${listeHtml()}</div>`;
 }
 
-function listeHtml(): string {
+function filtreli(): Kayit[] {
   const q = arama.toLocaleLowerCase('tr').trim();
-  const liste = aktifler()
+  return aktifler()
     .filter((r) => yerFiltre === 'Tümü' || r.data.yer === yerFiltre)
     .filter(
       (r) =>
@@ -252,6 +261,11 @@ function listeHtml(): string {
         [r.data.ad, r.data.kategori, r.data.not, r.data.yer].some((x) => (x || '').toLocaleLowerCase('tr').includes(q)),
     )
     .sort(sirala);
+}
+
+function listeHtml(): string {
+  if (gorunum === 'raf') return rafHtml();
+  const liste = filtreli();
   const gruplar = (['gecti', 'yaklasan', 'diger'] as Grup[]).filter((g) => !grupFiltre || grupFiltre === g);
   const html = gruplar
     .map((g) => {
@@ -266,15 +280,51 @@ function listeHtml(): string {
   return html || '<div class="bos"><p>Bu filtreye uyan ürün yok.</p></div>';
 }
 
+const UNLEM = '<span class="unlem" title="Tarihi geçti">!</span>';
+
+function durumYazi(skt: string | undefined): string {
+  const g = grup(skt);
+  return `${g === 'gecti' ? '⚠ ' : g === 'yaklasan' ? '⏳ ' : ''}${kalanMetin(skt)}`;
+}
+
 function urunHtml(r: Kayit): string {
   const u = r.data;
   const g = grup(u.skt);
   const alt = [u.yer, u.miktar].filter(Boolean).map(kac).join(' · ');
   return `<button class="urun g-${g}" data-urun="${r.id}">
-    <span class="urun-simge" aria-hidden="true">${kategoriSimge(u.kategori)}</span>
+    <span class="urun-simge" aria-hidden="true">${kategoriSimge(u.kategori)}${g === 'gecti' ? UNLEM : ''}</span>
     <span class="bilgi"><span class="ad">${kac(u.ad)}</span><span class="alt">${kac(u.kategori)}${alt ? ' · ' + alt : ''}</span></span>
-    <span class="kalan"><b>${kac(kalanMetin(u.skt))}</b>${u.skt ? `<small>${tarihGoster(u.skt)}</small>` : ''}</span>
+    <span class="kalan"><b>${kac(durumYazi(u.skt))}</b>${u.skt ? `<small>${tarihGoster(u.skt)}</small>` : ''}</span>
   </button>`;
+}
+
+/** Sanal dolap: ürünler kategorilere göre raflarda. */
+function rafHtml(): string {
+  const liste = filtreli().filter((r) => !grupFiltre || grup(r.data.skt) === grupFiltre);
+  if (!liste.length) return '<div class="bos"><p>Bu filtreye uyan ürün yok.</p></div>';
+  const sira = [...KATEGORILER, ...veri.settings.data.kategoriler] as string[];
+  const kategoriler = [...new Set(liste.map((r) => r.data.kategori))].sort(
+    (a, b) => (sira.indexOf(a) + 1 || 999) - (sira.indexOf(b) + 1 || 999),
+  );
+  return `<div class="dolap-ic">${kategoriler
+    .map(
+      (k) => `<section class="raf">
+        <h3><span>${kategoriSimge(k)}</span>${kac(k)}</h3>
+        <div class="raf-urunler">${liste
+          .filter((r) => r.data.kategori === k)
+          .map((r) => {
+            const g = grup(r.data.skt);
+            return `<button class="kutu g-${g}" data-urun="${r.id}">
+              <span class="buyuk" aria-hidden="true">${kategoriSimge(k)}${g === 'gecti' ? UNLEM : ''}</span>
+              <span class="ad">${kac(r.data.ad)}</span>
+              ${r.data.miktar ? `<span class="mik">${kac(r.data.miktar)}</span>` : ''}
+              <span class="rozet">${kac(durumYazi(r.data.skt))}</span>
+            </button>`;
+          })
+          .join('')}</div>
+      </section>`,
+    )
+    .join('')}</div>`;
 }
 
 function tarifHtml(): string {
@@ -291,8 +341,9 @@ function tarifHtml(): string {
   } else {
     govde = oneriler
       .map(
-        (o) => `<div class="tarif">
-        <h3>${kac(o.tarif.ad)}<small>${kac(o.tarif.sure)}</small></h3>
+        (o) => `<div class="tarif"><div class="tarif-ust">
+        <span class="tarif-simge" aria-hidden="true">${tarifSimge(o.tarif.ad)}</span><div class="tarif-govde">
+        <h3>${kac(o.tarif.ad)}<small>⏱ ${kac(o.tarif.sure)}</small></h3>
         <div class="etiketler">
           ${o.eslesen
             .map(
@@ -304,13 +355,15 @@ function tarifHtml(): string {
             .join('')}
           ${o.eksik.map((m) => `<span class="etiket eksik">${kac(m)}</span>`).join('')}
         </div>
+        </div></div>
         <details><summary>Nasıl yapılır?</summary><p>${kac(o.tarif.adimlar)}</p></details>
       </div>`,
       )
       .join('');
   }
   return `<h2 class="baslik">Ne pişirsem?</h2>
-    <p class="aciklama">Tarihi yaklaşan ürünlerini kullanan basit tarifler. Sarı etiketler acil olanlar, gri olanlar evde görünmeyen malzemeler.</p>${govde}`;
+    <div class="aciklama-kart"><p>Tarihi yaklaşan malzemelerini değerlendirebileceğin basit tarifler.</p>
+      <div class="lejant"><span class="etiket acil">Acil (yaklaşan)</span><span class="etiket">Evde var</span><span class="etiket eksik">Eksik</span></div></div>${govde}`;
 }
 
 function ayarlarHtml(): string {
@@ -325,6 +378,13 @@ function ayarlarHtml(): string {
   const son = a?.sonEsitleme ? new Date(a.sonEsitleme).toLocaleString('tr-TR') : '—';
   return `
     <h2 class="baslik">Ayarlar</h2>
+    <div class="bolum">
+      <h3>Tema</h3>
+      <div class="temalar">${TEMALAR.map(
+        (t) => `<button class="tema-sec ${temaOku() === t.id ? 'secili' : ''}" data-tema-sec="${t.id}">
+          <span class="tema-ornek" style="background:${t.zemin};--o-ana:${t.ana}"></span>${t.ad}</button>`,
+      ).join('')}</div>
+    </div>
     <div class="bolum">
       <h3>Evdekilerle paylaş</h3>
       <p class="aciklama" style="margin:0">Aynı listeyi evdeki herkes kendi telefonunda görür. Liste senin GitHub hesabındaki gizli bir Gist'te durur.</p>
@@ -379,6 +439,21 @@ function ayarlarHtml(): string {
 function baglaOlaylar() {
   app.querySelectorAll<HTMLButtonElement>('[data-sekme]').forEach(
     (b) => (b.onclick = () => ((sekme = b.dataset.sekme as typeof sekme), window.scrollTo(0, 0), ciz())),
+  );
+  app.querySelectorAll<HTMLButtonElement>('[data-gorunum]').forEach(
+    (b) =>
+      (b.onclick = () => {
+        gorunum = b.dataset.gorunum as typeof gorunum;
+        localStorage.setItem('kilerim.gorunum', gorunum);
+        ciz();
+      }),
+  );
+  app.querySelectorAll<HTMLButtonElement>('[data-tema-sec]').forEach(
+    (b) =>
+      (b.onclick = () => {
+        temaYaz(b.dataset.temaSec as Tema);
+        ciz();
+      }),
   );
   app.querySelectorAll<HTMLButtonElement>('[data-yer]').forEach(
     (b) => (b.onclick = () => ((yerFiltre = b.dataset.yer!), ciz())),
@@ -502,6 +577,20 @@ async function yedekYukle(dosya: File) {
   }
 }
 
+// ---------- Açılış ekranı (web; iPhone uygulamasında yerel açılış ekranı var) ----------
+function acilisGoster() {
+  if (yerelMi() || sessionStorage.getItem('kilerim.acilis')) return;
+  sessionStorage.setItem('kilerim.acilis', '1');
+  const a = document.createElement('div');
+  a.className = 'acilis';
+  a.innerHTML = '<img src="./acilis.jpg" alt=""><h1>Kilerim</h1>';
+  document.body.appendChild(a);
+  setTimeout(() => {
+    a.classList.add('bitti');
+    setTimeout(() => a.remove(), 500);
+  }, 1100);
+}
+
 // ---------- Ürün formu ----------
 function formAc(kayit: Kayit | null) {
   const u: Urun = kayit
@@ -516,15 +605,15 @@ function formAc(kayit: Kayit | null) {
     <div class="tutamak"></div>
     <div class="sayfa-ust"><h2>${kayit ? 'Ürünü düzenle' : 'Ürün ekle'}</h2><button class="kapat" data-f="kapat" aria-label="Kapat">✕</button></div>
     <label class="alan">Ürün adı</label>
-    <div class="ad-satir"><input class="girdi" data-f="ad" value="${kac(u.ad)}" placeholder="ör. Pul biber, Domates, Yoğurt" enterkeyhint="done">
+    <div class="ad-satir"><div class="ikonlu" style="flex:1"><span class="on-simge" data-f="ad-simge" style="font-size:20px">${kategoriSimge(u.kategori)}</span><input class="girdi" data-f="ad" value="${kac(u.ad)}" placeholder="ör. Pul biber, Domates, Yoğurt" enterkeyhint="done"></div>
       <button class="simge-dugme" data-f="barkod" aria-label="Barkod okut">${IKON.barkod}</button></div>
     <div class="ipucu" data-f="barkod-bilgi">${u.barkod ? `Barkod: ${kac(u.barkod)}` : ''}</div>
     <div class="iki">
-      <div><label class="alan">Kategori</label>${secimHtml('kategori', tumKategoriler, u.kategori, 'ör. Kahvaltılık')}</div>
-      <div><label class="alan">Yeri</label>${secimHtml('yer', yerler, u.yer, 'ör. Balkon dolabı')}</div>
+      <div><label class="alan">Kategori</label>${secimHtml('kategori', tumKategoriler, u.kategori, 'ör. Kahvaltılık', kategoriSimge)}</div>
+      <div><label class="alan">Yeri</label>${secimHtml('yer', yerler, u.yer, 'ör. Balkon dolabı', yerSimge)}</div>
     </div>
     <label class="alan">Son kullanma tarihi</label>
-    <div class="ad-satir"><input class="girdi" type="date" data-f="skt" value="${kac(u.skt ?? '')}">
+    <div class="ad-satir"><div class="ikonlu" style="flex:1"><span class="on-simge">${IKON.takvim}</span><input class="girdi" type="date" data-f="skt" value="${kac(u.skt ?? '')}"></div>
       <button class="simge-dugme" data-f="tarih-oku" aria-label="Tarihi kameradan oku">${IKON.kamera}</button></div>
     <div class="hizli">
       <button data-gun="3">+3 gün</button><button data-gun="7">+1 hafta</button><button data-gun="30">+1 ay</button><button data-gun="180">+6 ay</button>
@@ -550,7 +639,8 @@ function formAc(kayit: Kayit | null) {
   const secimler = { kategori: secimBagla(perde, 'kategori', () => tahminGoster()), yer: secimBagla(perde, 'yer') };
   const tahminGoster = () => {
     const k = secimler.kategori.deger() || 'Diğer';
-    $('tahmin-bilgi').textContent = `"Tahmini": ${k} için yaklaşık ${TAHMINI_OMUR[k] ?? 30} gün (paketinde tarih yazmayan ürünler için).`;
+    $('tahmin-bilgi').innerHTML = `<span class="bilgi-i">${IKON.bilgi}</span>"Tahmini": paketinde tarih yazmayan ürünler için ${kac(k)} kategorisinde yaklaşık ${TAHMINI_OMUR[k] ?? 30} gün olarak ayarlanır.`;
+    $('ad-simge').textContent = kategoriSimge(k);
   };
   tahminGoster();
 
@@ -630,10 +720,10 @@ function formAc(kayit: Kayit | null) {
 // Liste + "Kendin yaz" seçimi (kategori ve yer için)
 const ELLE = '__elle__';
 
-function secimHtml(ad: string, secenekler: string[], secili: string, ornek: string): string {
+function secimHtml(ad: string, secenekler: string[], secili: string, ornek: string, simge: (x: string) => string): string {
   return `<div class="secim" data-secim="${ad}">
     <select class="girdi">${secenekler
-      .map((x) => `<option value="${kac(x)}" ${x === secili ? 'selected' : ''}>${kac(x)}</option>`)
+      .map((x) => `<option value="${kac(x)}" ${x === secili ? 'selected' : ''}>${simge(x)} ${kac(x)}</option>`)
       .join('')}<option value="${ELLE}">✎ Kendin yaz…</option></select>
     <div class="elle gizli"><input class="girdi" placeholder="${kac(ornek)}" maxlength="40"><button type="button" class="listeye">Listeden seç</button></div>
   </div>`;
@@ -810,6 +900,8 @@ async function kameraEkrani(mod: 'barkod' | 'tarih', sonuc: (deger: string) => v
 }
 
 // ---------- Başlat ----------
+temaUygula();
+acilisGoster();
 ciz();
 servisIsciKaydet();
 if (syncAyarOku()) simdiEsitle();

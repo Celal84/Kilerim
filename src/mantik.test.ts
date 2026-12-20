@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { durum, grup, gunEkle, kalanGun, kalanMetin, metindenTarihler } from './dates';
 import { birlestir, bosVeri, duzelt, type Kayit, type Veri } from './store';
-import { tarifOner } from './recipes';
+import { TARIFLER, tarifOner, tarifSimge } from './recipes';
 import { gistIdTemizle } from './sync';
 
 const BUGUN = '2026-12-20';
@@ -164,5 +164,11 @@ describe('ana sayfa grupları ve kendi kategoriler', () => {
     const v = duzelt({ records: [], settings: { updatedAt: '', data: { yerler: ['Kiler'], barkodlar: {} } } } as never);
     expect(v.settings.data.kategoriler).toEqual([]);
     expect(v.settings.data.yerler).toEqual(['Kiler']);
+  });
+});
+
+describe('simgeler', () => {
+  it('her tarifin kendi simgesi var', () => {
+    expect(TARIFLER.filter((t) => tarifSimge(t.ad) === '🍽️')).toEqual([]);
   });
 });

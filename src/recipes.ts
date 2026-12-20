@@ -11,6 +11,21 @@ export interface Tarif {
   adimlar: string;
 }
 
+const TARIF_SIMGE: Record<string, string> = {
+  Menemen: '🍳', 'Sebzeli omlet': '🍳', 'Mercimek çorbası': '🥣', 'Domates çorbası': '🍅', 'Fırın sebze': '🥘',
+  'Patates yemeği': '🥔', 'Zeytinyağlı taze fasulye': '🫛', 'Ispanak yemeği': '🥬', 'Kabak mücver': '🥒',
+  'Patlıcan musakka': '🍆', 'Çoban salata': '🥗', 'Mevsim salata': '🥗', Cacık: '🥒', 'Yoğurtlu makarna': '🍝',
+  'Domates soslu makarna': '🍝', 'Peynirli tost': '🥪', 'Yumurtalı ekmek': '🍞', 'Bayat ekmek köftesi': '🧆',
+  Sütlaç: '🍮', Muhallebi: '🍮', 'Muzlu süt / smoothie': '🥤', 'Muzlu kek': '🍰', 'Elmalı kurabiye': '🍪',
+  'Fırın elma / armut': '🍎', 'Meyve kompostosu': '🍹', Reçel: '🍓', 'Sebze çorbası': '🥣', 'Zeytinyağlı pırasa': '🧅',
+  'Tavuk sote': '🍗', 'Fırında tavuk ve patates': '🍗', 'Kıymalı ıspanak / kabak': '🥘', 'Balık buğulama': '🐟',
+  'Bulgur pilavı': '🍚', 'Kuru fasulye / nohut': '🫘', 'Patates salatası': '🥔', 'Gözleme / bazlama': '🫓',
+};
+
+export function tarifSimge(ad: string): string {
+  return TARIF_SIMGE[ad] ?? '🍽️';
+}
+
 export const TARIFLER: Tarif[] = [
   { ad: 'Menemen', malzemeler: ['yumurta', 'domates', 'biber', 'soğan'], sure: '15 dk', adimlar: 'Biberi ve isteğe göre soğanı yağda kavur, domatesi ekleyip suyunu çektir, yumurtaları kırıp karıştırarak pişir. Tuz ve pul biberle tatlandır.' },
   { ad: 'Sebzeli omlet', malzemeler: ['yumurta', 'biber|kabak|ıspanak|mantar', 'peynir'], sure: '10 dk', adimlar: 'Doğradığın sebzeyi tavada birkaç dakika sotele, çırpılmış yumurtayı dök, üstüne peynir serpip kapağı kapalı pişir.' },

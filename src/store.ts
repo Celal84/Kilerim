@@ -81,6 +81,18 @@ export function kategoriSimge(k: string): string {
   return KATEGORI_SIMGE[k] ?? '🏷️';
 }
 
+const YER_SIMGE: Record<string, string> = {
+  Buzdolabı: '❄️',
+  'Derin dondurucu': '🧊',
+  Kiler: '🏠',
+  'Baharat dolabı': '🧂',
+  'Meyve sebze sepeti': '🧺',
+};
+
+export function yerSimge(y: string): string {
+  return YER_SIMGE[y] ?? '📍';
+}
+
 export const VARSAYILAN_YERLER = ['Buzdolabı', 'Derin dondurucu', 'Kiler', 'Baharat dolabı', 'Meyve sebze sepeti'];
 
 const ANAHTAR = 'kilerim.veri';

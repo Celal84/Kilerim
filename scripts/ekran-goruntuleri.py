@@ -51,6 +51,7 @@ async def main():
         await ctx.route('https://api.github.com/**', lambda r: r.fulfill(status=404, body='{}'))
         pg = await ctx.new_page()
         await pg.goto(ADRES)
+        await pg.evaluate("sessionStorage.setItem('kilerim.acilis', '1')")
         await pg.evaluate("v => localStorage.setItem('kilerim.veri', JSON.stringify(v))", veri())
         await pg.reload()
         await pg.wait_for_timeout(500)
@@ -74,9 +75,9 @@ async def main():
         await pg.screenshot(path=str(hedef / '03_ekle.png'))
         await pg.click('[data-f=kapat]')
 
-        await pg.click('[data-yer="Baharat dolabı"]')
-        await pg.wait_for_timeout(300)
-        await pg.screenshot(path=str(hedef / '04_baharat.png'))
+        await pg.click('[data-gorunum=raf]')
+        await pg.wait_for_timeout(400)
+        await pg.screenshot(path=str(hedef / '04_sanal_dolap.png'))
         await b.close()
     print('ekran görüntüleri:', sorted(x.name for x in hedef.iterdir()))
 

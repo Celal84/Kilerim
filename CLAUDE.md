@@ -99,3 +99,4 @@ Amaç: Aynı uygulamanın Web, APK (Android), iOS ve Windows sürümleri aynı v
 - Güncelle butonu: web → GitHub'daki son release (`Kilerim_vX.Y.Z`), iOS → App Store sürümü (iTunes lookup).
 - Paylaşım GitHub Gist ile (`src/sync.ts`, dosya `Kilerim_sync.json`).
 - Arayüz değişince `scripts/ekran-goruntuleri.py` ile `magaza/ekranlar/tr/` yenilenir.
+- `tasarim/`: Gemini'de hazırlanan tasarım taslakları (uygulamaya uyarlandı; mağazaya doğrudan konmaz). Açılış ekranı `tasarim/gemini_yigin.png`'den `scripts/ikon.py` ile üretilir.

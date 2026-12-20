@@ -6,7 +6,8 @@ Evdeki baharatların, meyvelerin, sebzelerin ve paketli gıdaların son kullanma
 - **iPhone uygulaması:** App Store / TestFlight (`docs/app-store.md`)
 
 ## Özellikler
-- Renkli liste: kırmızı geçti, turuncu 3 gün, sarı 7 gün, yeşil rahat. En acil en üstte.
+- Ana sayfa: tarihi geçenler (kırmızı, ünlemli), yaklaşanlar (sarı, 7 gün), diğerleri (yeşil). Liste ya da sanal dolap (raf) görünümü.
+- Temalar: Otomatik, Krem, Nane, Koyu.
 - Dolap yerleri (Buzdolabı, Derin dondurucu, Kiler, Baharat dolabı, Meyve sebze sepeti; düzenlenebilir), arama.
 - Barkod okutma → ürün adı (Open Food Facts, anahtar gerekmez). Bilinmeyen barkodun adı bir kez yazılınca hatırlanır.
 - Paketteki son kullanma tarihini kamerayla okuma (Tesseract, cihaz üzerinde, internetsiz).
