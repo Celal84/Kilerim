@@ -228,3 +228,29 @@ describe('geniş tarif kütüphanesi', async () => {
     expect(ayran.eslesen).toEqual([]);
   });
 });
+
+describe('Pro durumu', async () => {
+  const depo = new Map<string, string>();
+  (globalThis as unknown as { localStorage: Storage }).localStorage = {
+    getItem: (k: string) => depo.get(k) ?? null,
+    setItem: (k: string, v: string) => void depo.set(k, v),
+    removeItem: (k: string) => void depo.delete(k),
+  } as Storage;
+  const { proMu, urunSiniri } = await import('./hesap');
+  const kaydetHesap = (h: object) => depo.set('kilerim.hesap', JSON.stringify({ token: 't', hesap: { ucretsizUrun: 10, cihazlar: [], ...h } }));
+  it('hesapsız ücretsiz, sınır 10', () => {
+    depo.clear();
+    expect(proMu()).toBe(false);
+    expect(urunSiniri()).toBe(10);
+  });
+  it('deneme ve Pro süresi bitene kadar açık, süresiz Pro hep açık', () => {
+    kaydetHesap({ durum: 'deneme', bitis: new Date(Date.now() + 86400000).toISOString() });
+    expect(proMu()).toBe(true);
+    kaydetHesap({ durum: 'deneme', bitis: new Date(Date.now() - 1000).toISOString() });
+    expect(proMu()).toBe(false);
+    kaydetHesap({ durum: 'pro', bitis: null });
+    expect(proMu()).toBe(true);
+    kaydetHesap({ durum: 'ucretsiz', bitis: null });
+    expect(proMu()).toBe(false);
+  });
+});

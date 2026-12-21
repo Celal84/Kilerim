@@ -14,18 +14,61 @@ export interface SyncAyar {
 
 export type SyncDurum = 'kapali' | 'esit' | 'bekliyor' | 'hata';
 
-export function syncAyarOku(): SyncAyar | null {
+// Gist ID ve token ayrı ayrı saklanır (iPhone'da ikisini aynı anda kopyala-yapıştır yapmak zor).
+const GIST = 'kilerim.gistId';
+const TOKEN = 'kilerim.gistToken';
+const SON = 'kilerim.sonEsitleme';
+
+function eskiyiTasi(): void {
+  // 1.0–1.3 sürümleri ikisini tek kayıtta tutuyordu
+  const eski = localStorage.getItem(AYAR);
+  if (!eski) return;
   try {
-    const a = JSON.parse(localStorage.getItem(AYAR) || 'null');
-    return a && a.gistId && a.token ? a : null;
+    const a = JSON.parse(eski);
+    if (a?.gistId && !localStorage.getItem(GIST)) localStorage.setItem(GIST, a.gistId);
+    if (a?.token && !localStorage.getItem(TOKEN)) localStorage.setItem(TOKEN, a.token);
+    if (a?.sonEsitleme) localStorage.setItem(SON, a.sonEsitleme);
   } catch {
-    return null;
+    /* yok say */
   }
+  localStorage.removeItem(AYAR);
+}
+
+export function syncParcalari(): { gistId: string; token: string; sonEsitleme?: string } {
+  eskiyiTasi();
+  return {
+    gistId: localStorage.getItem(GIST) ?? '',
+    token: localStorage.getItem(TOKEN) ?? '',
+    sonEsitleme: localStorage.getItem(SON) ?? undefined,
+  };
+}
+
+/** Eşitleme yalnızca ikisi de kayıtlıysa açıktır. */
+export function syncAyarOku(): SyncAyar | null {
+  const p = syncParcalari();
+  return p.gistId && p.token ? p : null;
+}
+
+export function gistIdKaydet(id: string): void {
+  const t = gistIdTemizle(id);
+  if (t) localStorage.setItem(GIST, t);
+  else localStorage.removeItem(GIST);
+}
+
+export function tokenKaydet(t: string): void {
+  const x = t.trim();
+  if (x) localStorage.setItem(TOKEN, x);
+  else localStorage.removeItem(TOKEN);
 }
 
 export function syncAyarYaz(a: SyncAyar | null): void {
-  if (a) localStorage.setItem(AYAR, JSON.stringify(a));
-  else localStorage.removeItem(AYAR);
+  if (!a) {
+    [GIST, TOKEN, SON, AYAR].forEach((k) => localStorage.removeItem(k));
+    return;
+  }
+  gistIdKaydet(a.gistId);
+  tokenKaydet(a.token);
+  if (a.sonEsitleme) localStorage.setItem(SON, a.sonEsitleme);
 }
 
 export function gistIdTemizle(girdi: string): string {

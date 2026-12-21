@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Kilerim Yönetim</title>
+<style>
+  :root { --ana: #2f6b4f; --zemin: #f6efe4; --yuzey: #fff; --soluk: #7a6a5a; --cizgi: #e6dccd; --kirmizi: #d92d20; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: var(--zemin); color: #2b2118; }
+  main { max-width: 760px; margin: 0 auto; padding: 18px 14px 60px; }
+  h1 { font-family: Georgia, serif; margin: 4px 0 14px; }
+  .kart { background: var(--yuzey); border-radius: 18px; padding: 16px; margin-bottom: 14px; box-shadow: 0 4px 16px rgba(0,0,0,.06); }
+  h2 { font-size: 17px; margin: 0 0 10px; }
+  label { display: block; font-size: 13px; font-weight: 600; color: var(--soluk); margin: 10px 0 4px; }
+  input, select { width: 100%; padding: 11px 12px; border: 1px solid var(--cizgi); border-radius: 12px; font-size: 16px; background: #fff; }
+  button { border: 1px solid var(--cizgi); background: #fff; border-radius: 12px; padding: 10px 14px; font-size: 15px; font-weight: 600; cursor: pointer; }
+  button.ana { background: var(--ana); border-color: var(--ana); color: #fff; }
+  button.tehlike { color: var(--kirmizi); }
+  .satir { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 10px; }
+  .sonuc { background: #e6f5ec; border-radius: 12px; padding: 12px; margin-top: 12px; white-space: pre-wrap; font-family: ui-monospace, Menlo, monospace; font-size: 14px; }
+  .hata { background: #fdecea; color: var(--kirmizi); }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  td, th { text-align: left; padding: 8px 6px; border-bottom: 1px solid var(--cizgi); vertical-align: top; }
+  .rozet { font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 999px; }
+  .pro { background: #e6f5ec; color: #1f8f4e; } .deneme { background: #fff5d6; color: #b98900; } .ucretsiz { background: #efe9e0; color: var(--soluk); }
+  .kucuk { font-size: 12px; color: var(--soluk); }
+  .islemler button { padding: 6px 9px; font-size: 13px; margin: 2px 2px 0 0; }
+  .gizli { display: none; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Kilerim Yönetim</h1>
+
+  <div class="kart" id="giris">
+    <h2>Yönetim anahtarı</h2>
+    <p class="kucuk">Cloudflare'de <b>YONETIM_ANAHTARI</b> olarak kaydettiğin anahtar. Bu tarayıcıda hatırlanır.</p>
+    <input id="anahtar" type="password" autocomplete="current-password">
+    <div class="satir"><button class="ana" onclick="anahtarKaydet()">Gir</button><button onclick="cikis()">Unut</button></div>
+  </div>
+
+  <div id="panel" class="gizli">
+    <div class="kart">
+      <h2>Yeni hesap aç ve Pro ver</h2>
+      <p class="kucuk">Kişiye kullanıcı adı ve şifre verirsin; uygulamada <b>Ayarlar → Hesabım → Giriş yap</b> ile girer ve Pro açılır. Hesap en fazla 2 cihazda açık olur, cihazlar listeyi kendi aralarında eşitler.</p>
+      <label>Kullanıcı adı</label><input id="yAd" placeholder="ör. ayse.yilmaz" autocapitalize="off">
+      <label>Şifre (boş bırakırsan okunması kolay bir şifre üretilir)</label><input id="ySifre" placeholder="otomatik">
+      <label>Pro süresi</label>
+      <select id="yGun"><option value="30">30 gün</option><option value="90">3 ay</option><option value="365" selected>1 yıl</option><option value="0">Süresiz</option><option value="-1">Pro verme (ücretsiz hesap)</option></select>
+      <label>Not (yalnızca sen görürsün)</label><input id="yNot" placeholder="ör. Komşu Ayşe Hanım">
+      <div class="satir"><button class="ana" onclick="hesapAc()">Hesabı aç</button></div>
+      <div id="ySonuc"></div>
+    </div>
+
+    <div class="kart">
+      <h2>Hesaplar</h2>
+      <div class="satir"><input id="ara" placeholder="Kullanıcı adı ara" oninput="listele()" style="flex:1"><button onclick="listele()">Yenile</button></div>
+      <div id="liste" style="margin-top:10px"></div>
+      <div id="lSonuc"></div>
+    </div>
+  </div>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+let anahtar = localStorage.getItem('kilerimYonetim') || '';
+const kac = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+
+async function api(yol, govde) {
+  const r = await fetch('/yonetim/api/' + yol, {
+    method: govde ? 'POST' : 'GET',
+    headers: { Authorization: 'Bearer ' + anahtar, 'Content-Type': 'application/json' },
+    body: govde ? JSON.stringify(govde) : undefined,
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(j.mesaj || 'Hata ' + r.status);
+  return j;
+}
+function goster(kutu, metin, hataMi) { $(kutu).innerHTML = `<div class="sonuc ${hataMi ? 'hata' : ''}">${kac(metin)}</div>`; }
+
+async function anahtarKaydet() {
+  anahtar = $('anahtar').value.trim();
+  try { await api('hesaplar'); localStorage.setItem('kilerimYonetim', anahtar); ac(); }
+  catch (e) { alert(e.message); }
+}
+function cikis() { localStorage.removeItem('kilerimYonetim'); anahtar = ''; $('panel').classList.add('gizli'); $('giris').classList.remove('gizli'); }
+function ac() { $('giris').classList.add('gizli'); $('panel').classList.remove('gizli'); listele(); }
+
+async function hesapAc() {
+  const gun = Number($('yGun').value);
+  try {
+    const r = await api('hesap-ac', { kullaniciAdi: $('yAd').value.trim(), sifre: $('ySifre').value.trim() || undefined, gun: gun > 0 ? gun : null, pro: gun !== -1, not: $('yNot').value.trim() || undefined });
+    const sure = gun === -1 ? 'ücretsiz hesap' : gun === 0 ? 'süresiz Pro' : gun + ' gün Pro';
+    const mesaj = `Kilerim hesabın hazır (${sure}).\nKullanıcı adı: ${r.kullaniciAdi}\nŞifre: ${r.sifre}\nUygulamada Ayarlar → Hesabım → Giriş yap. En fazla 2 cihazda kullanabilirsin.`;
+    $('ySonuc').innerHTML = `<div class="sonuc">${kac(mesaj)}</div><div class="satir"><button onclick="kopyala(this)" data-m="${kac(mesaj)}">Mesajı kopyala</button></div>`;
+    $('yAd').value = $('ySifre').value = $('yNot').value = '';
+    listele();
+  } catch (e) { goster('ySonuc', e.message, true); }
+}
+function kopyala(b) { navigator.clipboard.writeText(b.dataset.m).then(() => (b.textContent = 'Kopyalandı ✓')); }
+
+const durumYazi = { pro: 'Pro', deneme: 'Deneme', ucretsiz: 'Ücretsiz' };
+async function listele() {
+  try {
+    const r = await api('hesaplar?q=' + encodeURIComponent($('ara').value.trim()));
+    $('liste').innerHTML = r.hesaplar.length ? `<table><tr><th>Hesap</th><th>Durum</th><th>İşlem</th></tr>${r.hesaplar.map((h) => `
+      <tr><td><b>${kac(h.kullanici_adi)}</b><div class="kucuk">${kac(h.not_yonetim || '')} · ${h.cihaz_sayisi} cihaz · ${new Date(h.olusturma).toLocaleDateString('tr-TR')}</div></td>
+      <td><span class="rozet ${h.durum}">${durumYazi[h.durum]}</span><div class="kucuk">${h.durum === 'ucretsiz' ? '' : h.bitis ? new Date(h.bitis).toLocaleDateString('tr-TR') + "'e kadar" : 'süresiz'}</div></td>
+      <td class="islemler" data-ad="${kac(h.kullanici_adi)}">
+        <button onclick="proVer(this,365)">+1 yıl</button><button onclick="proVer(this,30)">+30 gün</button><button onclick="proVer(this,0)">Süresiz</button>
+        <button onclick="proKaldir(this)">Pro kaldır</button><button onclick="sifirla(this)">Şifre sıfırla</button>
+        <button onclick="cihazlar(this)">Cihazlar</button><button class="tehlike" onclick="sil(this)">Sil</button></td></tr>`).join('')}</table>` : '<p class="kucuk">Hesap yok.</p>';
+  } catch (e) { goster('lSonuc', e.message, true); }
+}
+const ad = (b) => b.closest('td').dataset.ad;
+async function proVer(b, gun) { try { await api('pro', { kullaniciAdi: ad(b), gun: gun || null }); listele(); } catch (e) { alert(e.message); } }
+async function proKaldir(b) { if (!confirm(ad(b) + ' için Pro kaldırılsın mı?')) return; try { await api('pro', { kullaniciAdi: ad(b), kaldir: true }); listele(); } catch (e) { alert(e.message); } }
+async function sifirla(b) {
+  if (!confirm(ad(b) + ' için yeni şifre üretilsin mi? Tüm cihazlardan çıkış yapılır.')) return;
+  try { const r = await api('sifre-sifirla', { kullaniciAdi: ad(b) }); goster('lSonuc', `Yeni şifre — ${r.kullaniciAdi}: ${r.sifre}`); listele(); } catch (e) { alert(e.message); }
+}
+async function cihazlar(b) {
+  try {
+    const r = await api('cihazlar', { kullaniciAdi: ad(b) });
+    const metin = r.cihazlar.map((c, i) => `${i + 1}. ${c.cihaz_adi} (son: ${new Date(c.son_gorulme).toLocaleString('tr-TR')})`).join('\n') || 'Cihaz yok';
+    const sec = prompt(metin + '\n\nÇıkarmak istediğin cihazın numarasını yaz (boş = vazgeç):');
+    const c = r.cihazlar[Number(sec) - 1];
+    if (c) { await api('cihaz-cikar', { kullaniciAdi: ad(b), cihazId: c.cihaz_id }); listele(); }
+  } catch (e) { alert(e.message); }
+}
+async function sil(b) {
+  if (prompt(ad(b) + ' hesabı ve listesi kalıcı silinecek. Onaylamak için kullanıcı adını yaz:') !== ad(b)) return;
+  try { await api('sil', { kullaniciAdi: ad(b) }); listele(); } catch (e) { alert(e.message); }
+}
+if (anahtar) api('hesaplar').then(ac).catch(() => {});
+</script>
+</body>
+</html>

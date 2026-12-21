@@ -1,6 +1,11 @@
 # Değişiklikler
 
 ## Plan – 21.12.2026 (yayınlanmadı)
+- Paylaşım: Gist ID ve token ayrı ayrı kaydedilir (her birinin yanında 📋 yapıştır ve Kaydet); yedek dosyası bunları da içerir (isteğe bağlı, uyarıyla), yüklemede sorulur.
+- Hesap: kullanıcı adı + şifreyle kayıt/giriş, kayıtta planlar, 30 gün Pro deneme, hesap başına 2 cihaz ve cihazlar arası otomatik eşitleme, şifre değiştirme, hesabı silme.
+- Pro: ücretsiz sürümde en fazla 10 ürün; kamerayla barkod/tarih okuma ve 307 tarifin tamamı Pro.
+- Yönetim sayfası (sunucu/yonetim): hesap açıp Pro verme, süre uzatma, şifre sıfırlama, cihaz çıkarma. Kurulum: docs/sunucu.md.
+- Düzeltme: alttan açılan sayfalardaki seçim kutuları dokunuşla seçilemiyordu.
 - Tarif kütüphanesi 36'dan 307 tarife çıktı (Türk mutfağı ağırlıklı: çorbalar, etli yemekler, zeytinyağlılar, bakliyat, pilavlar, hamur işleri, kahvaltılıklar, mezeler, tatlılar…).
 - Tarifler sayfasında tüm tarifler: arama (tarif ya da malzeme), 17 kategori, evde malzemesi en çok olan önce, "Daha fazla göster".
 - Yeni uygulama simgesi: filizli kavanoz ve durum renkleri (kırmızı, sarı, yeşil); başlıkta da logo.

@@ -36,5 +36,7 @@ if [ -d android ] || [ -f gradlew ]; then
 fi
 
 # 4. Projeye özel kontroller buraya
+# Hesap sunucusu (Cloudflare Worker) sözdizimi
+if [ -f sunucu/src/index.js ]; then node --check sunucu/src/index.js; fi
 
 echo "Kontroller geçti."

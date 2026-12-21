@@ -449,3 +449,33 @@ nav.alt button { padding: 4px 6px; min-width: 64px; }
 .bolum-baslik { margin: 18px 2px 10px; font-size: 16px; font-weight: 750; }
 .tarif-kat { font-size: 12px; color: var(--soluk); margin: -4px 0 6px; }
 .marka-logo { width: 30px; height: 30px; align-self: center; border-radius: 8px; }
+.kaydet-satir { display: flex; gap: 6px; }
+.kaydet-satir .girdi { flex: 1; min-width: 0; }
+.kaydet-satir .dugme { flex: none; padding: 10px 12px; }
+.kayitli { font-weight: 600; color: var(--yesil); margin-left: 4px; }
+.onay { display: flex; gap: 8px; align-items: center; font-size: 14px; margin: 4px 0 6px; }
+
+/* Hesap ve Pro */
+.pro-rozet { font-size: 11px; font-weight: 800; padding: 2px 7px; border-radius: 6px; background: linear-gradient(135deg, #f2b51d, #e8692a); color: #fff; vertical-align: 2px; margin-left: 4px; }
+.pro-kilit { display: flex; gap: 12px; align-items: flex-start; background: var(--yuzey); border: 1px dashed var(--sari); border-radius: 18px; padding: 14px; }
+.pro-kilit p { margin: 4px 0 10px; color: var(--soluk); font-size: 14px; }
+.pro-kilit-simge { font-size: 28px; }
+.durum-rozet { font-size: 12px; font-weight: 700; padding: 3px 9px; border-radius: 999px; margin-left: 6px; vertical-align: 2px; }
+.durum-rozet.pro { background: var(--yesil-z); color: var(--yesil); }
+.durum-rozet.deneme { background: var(--sari-z); color: var(--sari); }
+.durum-rozet.ucretsiz { background: var(--gri-z); color: var(--soluk); }
+.hesap-kart { border: 1.5px solid var(--ana); }
+.hesap-ad { font-size: 17px; font-weight: 700; margin: 6px 0 2px; }
+.pro-neden { background: var(--sari-z); color: var(--murekkep); border-radius: 12px; padding: 10px 12px; font-size: 14px; margin: 6px 0 12px; }
+.planlar { display: grid; gap: 10px; }
+.plan { border: 1.5px solid var(--cizgi); border-radius: 16px; padding: 12px 14px; background: var(--yuzey); }
+.plan-pro { border-color: var(--ana); background: linear-gradient(160deg, var(--yuzey), var(--yesil-z)); }
+.plan-ust { display: flex; justify-content: space-between; align-items: baseline; font-size: 17px; }
+.plan-ust span { font-size: 13px; color: var(--soluk); font-weight: 600; }
+.plan-deneme { margin-top: 4px; font-weight: 700; color: var(--ana); font-size: 14px; }
+.plan ul { margin: 8px 0 0; padding-left: 18px; font-size: 14px; }
+.plan li { margin: 2px 0; }
+.plan.mini { padding: 8px 12px; font-size: 14px; }
+.plan.mini span { color: var(--ana); font-weight: 700; margin-left: 4px; }
+.plan.mini .ipucu { margin-top: 2px; }
+.satir .dugme.genis { width: 100%; }

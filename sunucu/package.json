@@ -1,0 +1,14 @@
+{
+  "name": "kilerim-sunucu",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "db:yerel": "wrangler d1 execute kilerim --local --file=schema.sql",
+    "db:uzak": "wrangler d1 execute kilerim --remote --file=schema.sql",
+    "deploy": "wrangler deploy"
+  },
+  "devDependencies": {
+    "wrangler": "4.176.2"
+  }
+}

@@ -18,14 +18,35 @@ import {
 } from './store';
 import { normal, tarifAra, tarifOner, tarifSimge, TARIF_KATEGORILERI, TUM_TARIFLER, type Oneri } from './recipes';
 import { BIRIMLER, KATALOG, birimOner, gorselYolu, katalogBul, miktarCoz, omurMetni, type KatalogUrun } from './katalog';
+import {
+  HesapHatasi,
+  cihazCikar,
+  cikisYap,
+  girisYap,
+  hesabiSil,
+  hesap,
+  hesapVerisiniEsitle,
+  hesapYenile,
+  kayitOl,
+  planlar,
+  proMu,
+  sifreDegistir,
+  sonHesapEsitleme,
+  sunucuVar,
+  urunSiniri,
+  type Hesap,
+} from './hesap';
 import { temaUygula, temaOku, temaYaz, TEMALAR, type Tema } from './tema';
 import {
   SyncHatasi,
   baglantiTest,
   esitle,
   gistIdTemizle,
+  gistIdKaydet,
   syncAyarOku,
   syncAyarYaz,
+  syncParcalari,
+  tokenKaydet,
   tokenMaske,
   type SyncDurum,
 } from './sync';
@@ -55,7 +76,8 @@ let yerFiltre = 'Tümü';
 let grupFiltre: Grup | null = null;
 let arama = '';
 let gorunum: 'liste' | 'raf' = localStorage.getItem('kilerim.gorunum') === 'raf' ? 'raf' : 'liste';
-let syncDurum: SyncDurum = syncAyarOku() ? 'bekliyor' : 'kapali';
+let syncDurum: SyncDurum = syncAyarOku() || hesap() ? 'bekliyor' : 'kapali';
+const esitlemeVar = () => !!syncAyarOku() || !!hesap();
 let syncMesaj = '';
 let yeniSurum: YeniSurum | null = null;
 let syncZamanlayici: ReturnType<typeof setTimeout> | undefined;
@@ -108,6 +130,11 @@ function degisti() {
   ciz();
 }
 
+/** Ücretsiz sürümde ürün sınırı (Pro ve denemede sınırsız). */
+function urunSiniriDoldu(): boolean {
+  return !proMu() && aktifler().length >= urunSiniri();
+}
+
 function urunKaydet(id: string | null, u: Urun) {
   const zaman = simdi();
   if (id) {
@@ -144,7 +171,7 @@ function urunSil(id: string, mesaj: string) {
 
 // ---------- Eşitleme ----------
 function esitlemeyiPlanla(ms: number) {
-  if (!syncAyarOku()) return;
+  if (!esitlemeVar()) return;
   syncDurum = 'bekliyor';
   noktaGuncelle();
   clearTimeout(syncZamanlayici);
@@ -153,17 +180,24 @@ function esitlemeyiPlanla(ms: number) {
 
 async function simdiEsitle(elle = false): Promise<void> {
   const a = syncAyarOku();
-  if (!a) return;
+  if (!a && !hesap()) return;
   if (syncCalisiyor) return;
   syncCalisiyor = true;
   syncDurum = 'bekliyor';
   noktaGuncelle();
   try {
     const once = JSON.stringify(veri.records);
-    veri = await esitle(a, veri);
-    kaydet(veri);
-    a.sonEsitleme = simdi();
-    syncAyarYaz(a);
+    // 1) Hesabın cihazları arasında (Kilerim sunucusu)  2) Evdekilerle paylaşım (Gist)
+    if (hesap()) {
+      veri = await hesapVerisiniEsitle(veri);
+      kaydet(veri);
+    }
+    if (a) {
+      veri = await esitle(a, veri);
+      kaydet(veri);
+      a.sonEsitleme = simdi();
+      syncAyarYaz(a);
+    }
     syncDurum = 'esit';
     syncMesaj = '';
     if (elle) toast('Eşitlendi');
@@ -171,11 +205,11 @@ async function simdiEsitle(elle = false): Promise<void> {
     else noktaGuncelle();
   } catch (e) {
     syncDurum = 'hata';
-    syncMesaj = e instanceof SyncHatasi ? e.message : 'Eşitleme yapılamadı';
+    syncMesaj = e instanceof SyncHatasi || e instanceof HesapHatasi ? e.message : 'Eşitleme yapılamadı';
     if (elle) toast(syncMesaj);
     if (sekme === 'ayarlar') ciz();
     else noktaGuncelle();
-    if (syncMesaj === 'Çevrimdışı' || syncMesaj.startsWith('GitHub limiti')) esitlemeyiPlanla(60000);
+    if (syncMesaj === 'Çevrimdışı' || syncMesaj.startsWith('İnternet') || syncMesaj.startsWith('GitHub limiti')) esitlemeyiPlanla(60000);
   } finally {
     syncCalisiyor = false;
   }
@@ -432,13 +466,20 @@ function tarifHtml(): string {
       <div class="lejant"><span class="etiket acil">Acil (yaklaşan)</span><span class="etiket">Evde var</span><span class="etiket eksik">Eksik</span></div></div>
     <h3 class="bolum-baslik">⏳ Bitmek üzere olanlarla</h3>
     ${oneriHtml}
-    <h3 class="bolum-baslik">📖 Tüm tarifler</h3>
+    <h3 class="bolum-baslik">📖 Tüm tarifler ${proMu() ? '' : '<span class="pro-rozet">PRO</span>'}</h3>
+    ${
+      !proMu()
+        ? `<div class="pro-kilit"><div class="pro-kilit-simge">🔒</div><div><b>${TUM_TARIFLER.length} tarifin tamamı Pro'da</b>
+            <p>Çorbalardan tatlılara Türk mutfağı ağırlıklı tüm tarifler, aramayla ve evindeki malzemelere göre sıralı.</p>
+            <button class="dugme ana" data-eylem="pro-goster">Pro'yu incele</button></div></div>`
+        : `
     <div class="ara">${IKON.ara}<input type="search" placeholder="Tarif ya da malzeme ara (ör. karnıyarık, ıspanak)" value="${kac(tarifArama)}" data-tarif-ara></div>
     <div class="yerler">${['Tümü', ...TARIF_KATEGORILERI]
       .map((k) => `<button class="cip ${tarifKat === k ? 'secili' : ''}" data-tarif-kat="${kac(k)}">${kac(k)}</button>`)
       .join('')}</div>
     <p class="ipucu" style="margin:0 2px 10px">Evde malzemesi en çok olan tarifler önce.</p>
-    <div class="tum-tarifler">${tumTariflerHtml()}</div>`;
+    <div class="tum-tarifler">${tumTariflerHtml()}</div>`
+    }`;
 }
 
 function ayarlarHtml(): string {
@@ -451,8 +492,10 @@ function ayarlarHtml(): string {
         ? `⚠ ${syncMesaj}`
         : '⏳ Bekliyor';
   const son = a?.sonEsitleme ? new Date(a.sonEsitleme).toLocaleString('tr-TR') : '—';
+  const p = syncParcalari();
   return `
     <h2 class="baslik">Ayarlar</h2>
+    ${hesapBolumuHtml()}
     <div class="bolum">
       <h3>Tema</h3>
       <div class="temalar">${TEMALAR.map(
@@ -468,13 +511,21 @@ function ayarlarHtml(): string {
         <li><a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">Yeni token</a> oluştur: yalnızca <b>Gists: Read and write</b> izni.</li>
         <li>Gist adresini ya da ID'sini ve token'ı aşağıya gir. Evdeki diğer telefonlara da aynı ikisini gir.</li>
       </ol>
-      <label class="alan">Gist ID ya da adresi</label>
-      <input class="girdi" data-gist placeholder="ör. 4f1c9a…" value="${kac(a?.gistId ?? '')}" autocapitalize="off" autocorrect="off" spellcheck="false">
-      <label class="alan">Token ${a ? `<span style="font-weight:400">(kayıtlı: ${tokenMaske(a.token)})</span>` : ''}</label>
-      <input class="girdi" data-token type="password" placeholder="${a ? 'Değiştirmek için yeni token gir' : 'github_pat_…'}" autocapitalize="off" autocorrect="off" spellcheck="false">
-      <div class="satir" style="margin-top:12px">
-        <button class="dugme ana" data-eylem="sync-kaydet">Kaydet</button>
-        <button class="dugme" data-eylem="sync-test">Bağlantıyı test et</button>
+      <label class="alan">1. Gist ID ya da adresi ${p.gistId ? '<span class="kayitli">✓ kayıtlı</span>' : ''}</label>
+      <div class="kaydet-satir">
+        <input class="girdi" data-gist placeholder="ör. 4f1c9a…" value="${kac(p.gistId)}" autocapitalize="off" autocorrect="off" spellcheck="false">
+        <button class="dugme" data-eylem="yapistir-gist" aria-label="Panodan yapıştır">📋</button>
+        <button class="dugme ana" data-eylem="gist-kaydet">Kaydet</button>
+      </div>
+      <label class="alan">2. Token ${p.token ? `<span class="kayitli">✓ kayıtlı: ${tokenMaske(p.token)}</span>` : ''}</label>
+      <div class="kaydet-satir">
+        <input class="girdi" data-token type="password" placeholder="${p.token ? 'Değiştirmek için yeni token' : 'github_pat_…'}" autocapitalize="off" autocorrect="off" spellcheck="false">
+        <button class="dugme" data-eylem="yapistir-token" aria-label="Panodan yapıştır">📋</button>
+        <button class="dugme ana" data-eylem="token-kaydet">Kaydet</button>
+      </div>
+      <p class="ipucu">Önce Gist adresini kopyala, 📋 ile yapıştırıp kaydet; sonra token için aynısını yap. İkisi de kayıtlı olunca eşitleme başlar.</p>
+      <div class="satir" style="margin-top:8px">
+        <button class="dugme" data-eylem="sync-test" ${a ? '' : 'disabled'}>Bağlantıyı test et</button>
         <button class="dugme" data-eylem="sync-simdi" ${a ? '' : 'disabled'}>Şimdi eşitle</button>
         ${a ? '<button class="dugme tehlike" data-eylem="sync-kapat">Paylaşımı kapat</button>' : ''}
       </div>
@@ -498,6 +549,12 @@ function ayarlarHtml(): string {
     <div class="bolum">
       <h3>Yedek</h3>
       <p class="aciklama" style="margin:0 0 10px">Listeyi dosya olarak kaydet ya da yedekten geri yükle.</p>
+      ${
+        p.gistId || p.token
+          ? `<label class="onay"><input type="checkbox" data-yedek-paylasim checked> Paylaşım bilgileri (Gist ve token) de yedeğe girsin</label>
+             <p class="ipucu" style="margin-top:0">Bu yedek dosyasıyla listene erişilebilir; dosyayı kimseyle paylaşma.</p>`
+          : ''
+      }
       <div class="satir">
         <button class="dugme" data-eylem="disa-aktar">Yedeği indir</button>
         <label class="dugme">Yedekten yükle<input type="file" accept="application/json,.json" data-ice-aktar hidden></label>
@@ -505,7 +562,7 @@ function ayarlarHtml(): string {
     </div>
     <div class="bolum">
       <h3>Hakkında</h3>
-      <p class="aciklama" style="margin:0">Kilerim v${SURUM}. Hesap, reklam ve takip yok. Kamera görüntüleri cihazdan çıkmaz. Barkoddan ürün adı için yalnızca barkod numarası Open Food Facts'e sorulur.
+      <p class="aciklama" style="margin:0">Kilerim v${SURUM}. Hesap isteğe bağlı; reklam ve takip yok. Kamera görüntüleri cihazdan çıkmaz. Barkoddan ürün adı için yalnızca barkod numarası Open Food Facts'e sorulur.
       <a href="https://celal84.github.io/Kilerim/gizlilik.html" target="_blank" rel="noopener">Gizlilik</a></p>
     </div>`;
 }
@@ -600,6 +657,19 @@ function baglaOlaylar() {
   const ice = app.querySelector<HTMLInputElement>('[data-ice-aktar]');
   if (ice) ice.onchange = () => ice.files?.[0] && yedekYukle(ice.files[0]);
 
+  app.querySelectorAll<HTMLButtonElement>('[data-cihaz-cikar]').forEach(
+    (b) =>
+      (b.onclick = async () => {
+        if (!confirm(`${b.dataset.ad} bu hesaptan çıkarılsın mı?`)) return;
+        try {
+          await cihazCikar(b.dataset.cihazCikar!);
+          toast('Cihaz çıkarıldı');
+          ciz();
+        } catch (e) {
+          toast((e as Error).message);
+        }
+      }),
+  );
   app.querySelectorAll<HTMLButtonElement>('[data-eylem]').forEach((b) => (b.onclick = () => eylem(b.dataset.eylem!)));
 }
 
@@ -625,6 +695,22 @@ async function eylem(ad: string) {
   switch (ad) {
     case 'ekle':
       return formAc(null);
+    case 'pro-goster':
+      return proEkrani('genel');
+    case 'giris':
+      return girisEkrani();
+    case 'kayit':
+      return kayitEkrani();
+    case 'cikis':
+      if (!confirm('Bu cihazda hesaptan çıkılsın mı? Liste bu telefonda kalır.')) return;
+      await cikisYap();
+      syncDurum = syncAyarOku() ? 'bekliyor' : 'kapali';
+      toast('Çıkış yapıldı');
+      return ciz();
+    case 'sifre-degistir':
+      return sifreEkrani();
+    case 'hesap-sil':
+      return hesapSilEkrani();
     case 'tarif-daha':
       tarifSayisi += 30;
       app.querySelector('.tum-tarifler')!.innerHTML = tumTariflerHtml();
@@ -644,24 +730,42 @@ async function eylem(ad: string) {
       veri.settings.updatedAt = simdi();
       return degisti();
     }
-    case 'sync-kaydet':
-    case 'sync-test': {
-      const eski = syncAyarOku();
-      const gistId = gistIdTemizle(app.querySelector<HTMLInputElement>('[data-gist]')!.value);
-      const token = app.querySelector<HTMLInputElement>('[data-token]')!.value.trim() || eski?.token || '';
-      if (!gistId || !token) return toast('Gist ID ve token gerekli');
-      const yeni = { gistId, token, sonEsitleme: eski?.gistId === gistId ? eski.sonEsitleme : undefined };
-      if (ad === 'sync-test') {
-        try {
-          toast(await baglantiTest(yeni));
-        } catch (e) {
-          toast(e instanceof SyncHatasi ? e.message : 'Bağlantı kurulamadı');
-        }
-        return;
+    case 'yapistir-gist':
+    case 'yapistir-token': {
+      try {
+        const metin = (await navigator.clipboard.readText()).trim();
+        app.querySelector<HTMLInputElement>(ad === 'yapistir-gist' ? '[data-gist]' : '[data-token]')!.value = metin;
+      } catch {
+        toast('Panoya erişilemedi; kutuya basılı tutup Yapıştır de');
       }
-      syncAyarYaz(yeni);
+      return;
+    }
+    case 'gist-kaydet':
+    case 'token-kaydet': {
+      const gist = ad === 'gist-kaydet';
+      const deger = app.querySelector<HTMLInputElement>(gist ? '[data-gist]' : '[data-token]')!.value.trim();
+      if (!deger) return toast(gist ? 'Gist adresini yaz ya da yapıştır' : 'Token yaz ya da yapıştır');
+      if (gist) {
+        const onceki = syncParcalari().gistId;
+        gistIdKaydet(deger);
+        if (onceki !== gistIdTemizle(deger)) localStorage.removeItem('kilerim.sonEsitleme');
+      } else tokenKaydet(deger);
+      const tamam = !!syncAyarOku();
+      toast(gist ? (tamam ? 'Gist kaydedildi' : 'Gist kaydedildi. Şimdi token\'ı kaydet') : tamam ? 'Token kaydedildi' : 'Token kaydedildi. Şimdi Gist adresini kaydet');
+      if (tamam) syncDurum = 'bekliyor';
       ciz();
-      return simdiEsitle(true);
+      if (tamam) simdiEsitle(true);
+      return;
+    }
+    case 'sync-test': {
+      const a = syncAyarOku();
+      if (!a) return toast('Önce Gist ve token\'ı kaydet');
+      try {
+        toast(await baglantiTest(a));
+      } catch (e) {
+        toast(e instanceof SyncHatasi ? e.message : 'Bağlantı kurulamadı');
+      }
+      return;
     }
     case 'sync-simdi':
       return simdiEsitle(true);
@@ -671,7 +775,10 @@ async function eylem(ad: string) {
       syncDurum = 'kapali';
       return ciz();
     case 'disa-aktar': {
-      const blob = new Blob([JSON.stringify(veri, null, 1)], { type: 'application/json' });
+      const p = syncParcalari();
+      const paylasimDahil = !!(p.gistId || p.token) && !!app.querySelector<HTMLInputElement>('[data-yedek-paylasim]')?.checked;
+      const yedek = paylasimDahil ? { ...veri, paylasim: { gistId: p.gistId, token: p.token } } : veri;
+      const blob = new Blob([JSON.stringify(yedek, null, 1)], { type: 'application/json' });
       const a = document.createElement('a');
       a.href = URL.createObjectURL(blob);
       a.download = `Kilerim_yedek_${bugunStr()}.json`;
@@ -689,6 +796,12 @@ async function yedekYukle(dosya: File) {
     const gelen = duzelt(j);
     if (!confirm(`${gelen.records.filter((r) => !r.deleted).length} ürünlük yedek mevcut listeyle birleştirilsin mi?`)) return;
     veri = birlestir(veri, gelen);
+    const pay = j.paylasim as { gistId?: string; token?: string } | undefined;
+    if (pay && (pay.gistId || pay.token) && confirm('Yedekte paylaşım bilgileri (Gist ve token) de var. Bu cihaza yüklensin mi?')) {
+      if (pay.gistId) gistIdKaydet(pay.gistId);
+      if (pay.token) tokenKaydet(pay.token);
+      if (syncAyarOku()) syncDurum = 'bekliyor';
+    }
     degisti();
     toast('Yedek yüklendi');
   } catch {
@@ -712,6 +825,7 @@ function acilisGoster() {
 
 // ---------- Ürün formu ----------
 function formAc(kayit: Kayit | null, katalog?: KatalogUrun, adOn?: string) {
+  if (!kayit && urunSiniriDoldu()) return proEkrani('urun');
   const u: Urun = kayit
     ? { ...kayit.data }
     : katalog
@@ -767,7 +881,9 @@ function formAc(kayit: Kayit | null, katalog?: KatalogUrun, adOn?: string) {
   document.body.appendChild(perde);
   const $ = <T extends HTMLElement>(f: string) => perde.querySelector<T>(`[data-f="${f}"]`)!;
   const kapat = () => perde.remove();
-  perde.onclick = (e) => e.target === perde && kapat();
+  perde.onclick = (e) => {
+    if (e.target === perde) kapat();
+  };
   $('kapat').onclick = kapat;
   if (!kayit) setTimeout(() => $<HTMLInputElement>('ad').focus(), 250);
 
@@ -805,7 +921,7 @@ function formAc(kayit: Kayit | null, katalog?: KatalogUrun, adOn?: string) {
   $('tarihsiz').onclick = () => ($<HTMLInputElement>('skt').value = '');
 
   $('barkod').onclick = () =>
-    kameraEkrani('barkod', async (kod) => {
+    !proMu() ? proEkrani('kamera') : kameraEkrani('barkod', async (kod) => {
       u.barkod = kod;
       $('barkod-bilgi').textContent = `Barkod: ${kod} · ürün aranıyor…`;
       const bilinen = veri.settings.data.barkodlar[kod];
@@ -820,7 +936,7 @@ function formAc(kayit: Kayit | null, katalog?: KatalogUrun, adOn?: string) {
         $<HTMLInputElement>('ad').focus();
       }
     });
-  $('tarih-oku').onclick = () => kameraEkrani('tarih', (iso) => ($<HTMLInputElement>('skt').value = iso));
+  $('tarih-oku').onclick = () => (!proMu() ? proEkrani('kamera') : kameraEkrani('tarih', (iso) => ($<HTMLInputElement>('skt').value = iso)));
 
   const formdan = (): Urun | null => {
     const ad = $<HTMLInputElement>('ad').value.trim();
@@ -916,6 +1032,232 @@ function secimBagla(kok: HTMLElement, ad: string, degisince?: () => void) {
       elle.classList.add('gizli');
       sec.classList.remove('gizli');
     },
+  };
+}
+
+// ---------- Hesap ve Pro ----------
+function durumRozeti(h: Hesap | null): string {
+  if (!h) return '<span class="durum-rozet ucretsiz">Ücretsiz</span>';
+  if (h.durum === 'pro') return `<span class="durum-rozet pro">Pro${h.bitis ? ` · ${new Date(h.bitis).toLocaleDateString('tr-TR')}'e kadar` : ' · süresiz'}</span>`;
+  if (h.durum === 'deneme') return `<span class="durum-rozet deneme">Pro deneme · ${h.kalanGun ?? 0} gün kaldı</span>`;
+  return '<span class="durum-rozet ucretsiz">Ücretsiz</span>';
+}
+
+function hesapBolumuHtml(): string {
+  const h = hesap();
+  if (!sunucuVar())
+    return `<div class="bolum"><h3>Hesabım</h3><p class="aciklama" style="margin:0">Hesap ve Pro özellikleri yakında.</p></div>`;
+  if (!h)
+    return `<div class="bolum hesap-kart">
+      <h3>Hesabım ${durumRozeti(null)}</h3>
+      <p class="aciklama" style="margin:4px 0 12px">Kayıt ol, <b>30 gün Pro'yu ücretsiz dene</b>: sınırsız ürün, kamerayla okuma, tüm tarifler. Hesabın 2 cihazda açılır, liste kendiliğinden eşitlenir.</p>
+      <div class="satir"><button class="dugme ana" data-eylem="kayit">Kayıt ol</button><button class="dugme" data-eylem="giris">Giriş yap</button><button class="dugme" data-eylem="pro-goster">Planlar</button></div>
+    </div>`;
+  const son = sonHesapEsitleme();
+  return `<div class="bolum hesap-kart">
+    <h3>Hesabım ${durumRozeti(h)}</h3>
+    <div class="hesap-ad">👤 ${kac(h.kullaniciAdi)}</div>
+    ${h.durum === 'ucretsiz' ? `<p class="ipucu">${h.denemeKullanildi ? 'Deneme süren bitti.' : ''} Ücretsiz sürümde en fazla ${h.ucretsizUrun} ürün eklenebilir.</p>` : ''}
+    <label class="alan">Cihazlar (${h.cihazlar.length}/${h.maksCihaz}) · liste bu cihazlar arasında eşitlenir</label>
+    ${h.cihazlar
+      .map(
+        (c) => `<div class="yer-satir"><span>${c.bu ? '📱' : '💻'} ${kac(c.ad)} ${c.bu ? '<small>(bu cihaz)</small>' : `<small>son: ${new Date(c.sonGorulme).toLocaleDateString('tr-TR')}</small>`}</span>
+          ${c.bu ? '' : `<button data-cihaz-cikar="${kac(c.cihazId)}" data-ad="${kac(c.ad)}">Çıkar</button>`}</div>`,
+      )
+      .join('')}
+    <div class="durum-metin">Son eşitleme: ${son ? new Date(son).toLocaleString('tr-TR') : '—'}</div>
+    <div class="satir" style="margin-top:10px">
+      <button class="dugme" data-eylem="sync-simdi">Şimdi eşitle</button>
+      ${h.durum === 'ucretsiz' ? '<button class="dugme ana" data-eylem="pro-goster">Pro\'ya geç</button>' : ''}
+      <button class="dugme" data-eylem="sifre-degistir">Şifre değiştir</button>
+      <button class="dugme" data-eylem="cikis">Çıkış yap</button>
+      <button class="dugme tehlike" data-eylem="hesap-sil">Hesabı sil</button>
+    </div>
+  </div>`;
+}
+
+async function hesabiTazele() {
+  if (!hesap()) return;
+  const onceki = JSON.stringify(hesap());
+  try {
+    await hesapYenile();
+  } catch (e) {
+    if (e instanceof HesapHatasi && e.kod === 'oturum') {
+      toast('Oturumun kapanmış, tekrar giriş yap');
+      ciz();
+    }
+    return;
+  }
+  if (JSON.stringify(hesap()) !== onceki) ciz();
+}
+
+/** Alttan açılan sayfa: içerik HTML'i, kapanınca kaldırılır. */
+function sayfaAc(icerik: string): { perde: HTMLElement; kapat: () => void } {
+  const perde = document.createElement('div');
+  perde.className = 'perde';
+  perde.innerHTML = `<div class="sayfa" role="dialog" aria-modal="true"><div class="tutamak"></div>${icerik}</div>`;
+  document.body.appendChild(perde);
+  const kapat = () => perde.remove();
+  perde.onclick = (e) => {
+    if (e.target === perde) kapat();
+  };
+  perde.querySelectorAll<HTMLElement>('[data-kapat]').forEach((b) => (b.onclick = kapat));
+  return { perde, kapat };
+}
+
+const PRO_NEDEN: Record<string, string> = {
+  urun: `Ücretsiz sürümde en fazla ${UCRETSIZ_URUN_YAZI()} ürün eklenebilir.`,
+  kamera: 'Barkod ve son kullanma tarihini kamerayla okuma Pro özelliği.',
+  genel: '',
+};
+function UCRETSIZ_URUN_YAZI() {
+  return String(urunSiniri());
+}
+
+async function proEkrani(neden: 'urun' | 'kamera' | 'genel') {
+  const h = hesap();
+  const { perde, kapat } = sayfaAc(`
+    <div class="sayfa-ust"><h2>Kilerim Pro</h2><button class="kapat" data-kapat aria-label="Kapat">✕</button></div>
+    ${PRO_NEDEN[neden] ? `<p class="pro-neden">🔒 ${kac(neden === 'urun' ? `Ücretsiz sürümde en fazla ${urunSiniri()} ürün eklenebilir.` : PRO_NEDEN[neden])}</p>` : ''}
+    <div class="planlar"><p class="aciklama">Planlar yükleniyor…</p></div>
+    <div class="satir" style="margin-top:14px">${
+      !sunucuVar()
+        ? '<p class="ipucu">Hesap ve Pro yakında açılacak.</p>'
+        : !h
+          ? '<button class="dugme ana genis" data-p="kayit">Kayıt ol ve 30 gün ücretsiz dene</button><button class="dugme genis" data-p="giris">Hesabım var, giriş yap</button>'
+          : h.durum === 'ucretsiz'
+            ? `<p class="ipucu">${h.denemeKullanildi ? 'Deneme süren doldu. ' : ''}Pro yakında App Store ve Google Play üzerinden satın alınabilecek. Sana verilmiş bir Pro hesabı varsa onunla giriş yap.</p><button class="dugme genis" data-p="giris">Başka hesapla giriş yap</button>`
+            : `<p class="ipucu">Pro'n açık ${durumRozeti(h)}</p>`
+    }</div>`);
+  perde.querySelectorAll<HTMLButtonElement>('[data-p]').forEach(
+    (b) => (b.onclick = () => (kapat(), b.dataset.p === 'kayit' ? kayitEkrani() : girisEkrani())),
+  );
+  const pl = await planlar();
+  perde.querySelector('.planlar')!.innerHTML = pl
+    .map(
+      (p) => `<div class="plan ${p.id === 'pro' ? 'plan-pro' : ''}">
+        <div class="plan-ust"><b>${kac(p.ad)}</b><span>${kac(p.fiyat)}</span></div>
+        ${p.deneme ? `<div class="plan-deneme">🎁 ${kac(p.deneme)}</div>` : ''}
+        <ul>${p.ozellikler.map((o) => `<li>${kac(o)}</li>`).join('')}</ul>
+      </div>`,
+    )
+    .join('');
+}
+
+function kayitEkrani() {
+  const { perde, kapat } = sayfaAc(`
+    <div class="sayfa-ust"><h2>Kayıt ol</h2><button class="kapat" data-kapat aria-label="Kapat">✕</button></div>
+    <p class="aciklama">Kayıt olunca <b>30 gün Pro</b> ücretsiz açılır. Hesabın en fazla 2 cihazda kullanılabilir; liste bu cihazlar arasında eşitlenir.</p>
+    <div class="planlar"></div>
+    <label class="alan">Kullanıcı adı</label>
+    <input class="girdi" data-k="ad" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="username" placeholder="ör. celal84">
+    <label class="alan">Şifre (en az 6 karakter)</label>
+    <div class="kaydet-satir"><input class="girdi" data-k="sifre" type="password" autocomplete="new-password"><button class="dugme" data-k="goster">👁</button></div>
+    <div class="ipucu" data-k="mesaj"></div>
+    <div class="form-alt"><button class="dugme ana" data-k="gonder">Kayıt ol ve denemeyi başlat</button></div>
+    <p class="ipucu">Kayıtla birlikte kullanıcı adın, şifrenin şifrelenmiş özeti, cihaz adın ve listen Kilerim sunucusunda saklanır. Hesabını Ayarlar'dan istediğin an silebilirsin.</p>`);
+  planlar().then(
+    (pl) =>
+      (perde.querySelector('.planlar')!.innerHTML = pl
+        .map((p) => `<div class="plan mini ${p.id === 'pro' ? 'plan-pro' : ''}"><b>${kac(p.ad)}</b> <span>${kac(p.deneme ?? p.fiyat)}</span><div class="ipucu">${p.ozellikler.map(kac).join(' · ')}</div></div>`)
+        .join('')),
+  );
+  const $k = (k: string) => perde.querySelector<HTMLInputElement>(`[data-k="${k}"]`)!;
+  $k('goster').onclick = () => ($k('sifre').type = $k('sifre').type === 'password' ? 'text' : 'password');
+  $k('gonder').onclick = async () => {
+    $k('gonder').disabled = true;
+    $k('mesaj').textContent = 'Kayıt yapılıyor…';
+    try {
+      const r = await kayitOl($k('ad').value.trim(), $k('sifre').value);
+      kapat();
+      toast(r.mesaj ?? `Hoş geldin ${r.hesap.kullaniciAdi}! 30 gün Pro açık.`, undefined, 5000);
+      syncDurum = 'bekliyor';
+      ciz();
+      simdiEsitle();
+    } catch (e) {
+      $k('mesaj').textContent = (e as Error).message;
+      $k('gonder').disabled = false;
+    }
+  };
+}
+
+function girisEkrani(cihazListesi?: { cihazId: string; ad: string; sonGorulme: string }[], ad = '', sifre = '') {
+  const { perde, kapat } = sayfaAc(`
+    <div class="sayfa-ust"><h2>Giriş yap</h2><button class="kapat" data-kapat aria-label="Kapat">✕</button></div>
+    <label class="alan">Kullanıcı adı</label>
+    <input class="girdi" data-k="ad" value="${kac(ad)}" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="username">
+    <label class="alan">Şifre</label>
+    <div class="kaydet-satir"><input class="girdi" data-k="sifre" type="password" value="${kac(sifre)}" autocomplete="current-password"><button class="dugme" data-k="goster">👁</button></div>
+    ${
+      cihazListesi
+        ? `<div class="pro-neden">Bu hesap 2 cihazda açık. Bu cihazda girmek için birini çıkar:</div>
+           ${cihazListesi.map((c) => `<label class="onay"><input type="radio" name="cikar" value="${kac(c.cihazId)}"> ${kac(c.ad)} <small>(son: ${new Date(c.sonGorulme).toLocaleDateString('tr-TR')})</small></label>`).join('')}`
+        : ''
+    }
+    <div class="ipucu" data-k="mesaj"></div>
+    <div class="form-alt"><button class="dugme ana" data-k="gonder">Giriş yap</button></div>`);
+  const $k = (k: string) => perde.querySelector<HTMLInputElement>(`[data-k="${k}"]`)!;
+  $k('goster').onclick = () => ($k('sifre').type = $k('sifre').type === 'password' ? 'text' : 'password');
+  $k('gonder').onclick = async () => {
+    const cikar = perde.querySelector<HTMLInputElement>('input[name="cikar"]:checked')?.value;
+    if (cihazListesi && !cikar) return ($k('mesaj').textContent = 'Çıkarılacak cihazı seç');
+    $k('gonder').disabled = true;
+    $k('mesaj').textContent = 'Giriş yapılıyor…';
+    try {
+      const h = await girisYap($k('ad').value.trim(), $k('sifre').value, cikar);
+      kapat();
+      toast(`Hoş geldin ${h.kullaniciAdi}${h.durum === 'pro' ? ' · Pro açık' : h.durum === 'deneme' ? ` · Pro deneme ${h.kalanGun} gün` : ''}`, undefined, 4000);
+      syncDurum = 'bekliyor';
+      ciz();
+      simdiEsitle();
+    } catch (e) {
+      if (e instanceof HesapHatasi && e.kod === 'cihaz_siniri') {
+        kapat();
+        return girisEkrani(e.ek.cihazlar as never, $k('ad').value.trim(), $k('sifre').value);
+      }
+      $k('mesaj').textContent = (e as Error).message;
+      $k('gonder').disabled = false;
+    }
+  };
+}
+
+function sifreEkrani() {
+  const { perde, kapat } = sayfaAc(`
+    <div class="sayfa-ust"><h2>Şifre değiştir</h2><button class="kapat" data-kapat aria-label="Kapat">✕</button></div>
+    <label class="alan">Mevcut şifre</label><input class="girdi" data-k="eski" type="password" autocomplete="current-password">
+    <label class="alan">Yeni şifre (en az 6 karakter)</label><input class="girdi" data-k="yeni" type="password" autocomplete="new-password">
+    <div class="ipucu" data-k="mesaj"></div>
+    <div class="form-alt"><button class="dugme ana" data-k="gonder">Değiştir</button></div>`);
+  const $k = (k: string) => perde.querySelector<HTMLInputElement>(`[data-k="${k}"]`)!;
+  $k('gonder').onclick = async () => {
+    try {
+      await sifreDegistir($k('eski').value, $k('yeni').value);
+      kapat();
+      toast('Şifre değişti');
+    } catch (e) {
+      $k('mesaj').textContent = (e as Error).message;
+    }
+  };
+}
+
+function hesapSilEkrani() {
+  const { perde, kapat } = sayfaAc(`
+    <div class="sayfa-ust"><h2>Hesabı sil</h2><button class="kapat" data-kapat aria-label="Kapat">✕</button></div>
+    <p class="pro-neden">Hesabın, cihaz kayıtların ve sunucudaki listen kalıcı olarak silinir. Bu telefondaki liste kalır.</p>
+    <label class="alan">Onaylamak için şifreni yaz</label><input class="girdi" data-k="sifre" type="password" autocomplete="current-password">
+    <div class="ipucu" data-k="mesaj"></div>
+    <div class="form-alt"><button class="dugme" data-kapat>Vazgeç</button><button class="dugme tehlike" data-k="gonder">Hesabı kalıcı sil</button></div>`);
+  const $k = (k: string) => perde.querySelector<HTMLInputElement>(`[data-k="${k}"]`)!;
+  $k('gonder').onclick = async () => {
+    try {
+      await hesabiSil($k('sifre').value);
+      kapat();
+      syncDurum = syncAyarOku() ? 'bekliyor' : 'kapali';
+      toast('Hesabın silindi');
+      ciz();
+    } catch (e) {
+      $k('mesaj').textContent = (e as Error).message;
+    }
   };
 }
 
@@ -1057,14 +1399,16 @@ temaUygula();
 acilisGoster();
 ciz();
 servisIsciKaydet();
-if (syncAyarOku()) simdiEsitle();
+if (esitlemeVar()) simdiEsitle();
+hesabiTazele();
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') {
-    if (syncAyarOku()) simdiEsitle();
+    if (esitlemeVar()) simdiEsitle();
+    hesabiTazele();
     ciz(); // gün değişmiş olabilir
   }
 });
-window.addEventListener('online', () => syncAyarOku() && simdiEsitle());
+window.addEventListener('online', () => esitlemeVar() && simdiEsitle());
 yeniSurumVarMi().then((y) => {
   yeniSurum = y;
   if (y) ciz();

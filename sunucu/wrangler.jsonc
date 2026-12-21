@@ -1,0 +1,20 @@
+{
+  // Kilerim hesap sunucusu (Cloudflare Workers + D1). Kurulum: ../docs/sunucu.md
+  "name": "kilerim-sunucu",
+  "main": "src/index.js",
+  "compatibility_date": "2026-12-01",
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "kilerim",
+      // `npx wrangler d1 create kilerim` çıktısındaki database_id buraya yazılır
+      "database_id": "00000000-0000-0000-0000-000000000000"
+    }
+  ],
+  "vars": {
+    "DENEME_GUN": "30",
+    "UCRETSIZ_URUN": "10",
+    "MAKS_CIHAZ": "2"
+  }
+  // Gizli: YONETIM_ANAHTARI → `npx wrangler secret put YONETIM_ANAHTARI`
+}
