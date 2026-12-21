@@ -17,6 +17,7 @@
     "@capacitor/core": "8.6.0",
     "@capacitor/ios": "8.6.0",
     "@capacitor/status-bar": "8.0.4",
+    "@capgo/native-purchases": "8.11.2",
     "@zxing/browser": "0.1.5",
     "@zxing/library": "0.21.3",
     "tesseract.js": "7.0.0"

@@ -8,3 +8,10 @@ How to review: tap the green "+" button, type a product name (e.g. "Domates"), p
 - Optional sharing ("Ayarlar" > "Evdekilerle paylaş"): the user can sync the list with family members through a secret GitHub Gist in the user's own GitHub account, using a token the user creates. This is entirely user-controlled; the developer has no server and no access to the data. The feature is not required to use the app.
 - All other data is stored only on the device and works offline.
 - Language: Turkish. Available in Türkiye only.
+
+In-App Purchases (added with accounts):
+- "Kilerim Pro" (com.celal84.kilerim.pro), non-consumable, one-time purchase: unlimited items (free version: 10), camera barcode/expiry-date reading, and the full recipe library (300+). Open Settings or tap "+" when 10 items exist to see the Pro screen.
+- "Kilerim Pro – 30 Günlük Deneme" (com.celal84.kilerim.deneme30), non-consumable, free (0 TRY): time-limited 30-day free trial of the Pro features, per guideline 3.1.1. It expires automatically; no charge.
+- "Satın alımları geri yükle" (Restore Purchases) is on the Pro screen and in Settings > Hesabım.
+- Purchases do NOT require an account. The optional account (username + password) syncs the user's own list between at most 2 of their devices and carries their purchase to the second device. Accounts can be deleted in the app (Settings > Hesabım > Hesabı sil).
+- "Kod kullan" opens Apple's offer code redemption sheet.

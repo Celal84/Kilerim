@@ -30,12 +30,25 @@ import {
   kayitOl,
   planlar,
   proMu,
+  satinAlimlariBagla,
   sifreDegistir,
   sonHesapEsitleme,
   sunucuVar,
   urunSiniri,
   type Hesap,
 } from './hesap';
+import {
+  URUN_DENEME,
+  URUN_PRO,
+  denemeBaslat,
+  fiyatlar,
+  geriYukle,
+  kodKullan,
+  magazaDurumu,
+  platform,
+  proSatinAl,
+  satinAlmaVar,
+} from './magaza';
 import { temaUygula, temaOku, temaYaz, TEMALAR, type Tema } from './tema';
 import {
   SyncHatasi,
@@ -697,6 +710,15 @@ async function eylem(ad: string) {
       return formAc(null);
     case 'pro-goster':
       return proEkrani('genel');
+    case 'geri-yukle':
+      try {
+        const l = await geriYukle();
+        if (hesap()) await satinAlimlariBagla();
+        toast(l.length ? 'Satın alımların geri yüklendi' : 'Geri yüklenecek satın alma bulunamadı');
+      } catch (e) {
+        toast((e as Error).message);
+      }
+      return ciz();
     case 'giris':
       return girisEkrani();
     case 'kayit':
@@ -1038,25 +1060,39 @@ function secimBagla(kok: HTMLElement, ad: string, degisince?: () => void) {
 // ---------- Hesap ve Pro ----------
 function durumRozeti(h: Hesap | null): string {
   if (!h) return '<span class="durum-rozet ucretsiz">Ücretsiz</span>';
-  if (h.durum === 'pro') return `<span class="durum-rozet pro">Pro${h.bitis ? ` · ${new Date(h.bitis).toLocaleDateString('tr-TR')}'e kadar` : ' · süresiz'}</span>`;
+  if (h.durum === 'pro') return `<span class="durum-rozet pro">Pro${h.bitis ? ` · ${new Date(h.bitis).toLocaleDateString('tr-TR')} tarihine kadar` : ' · süresiz'}</span>`;
   if (h.durum === 'deneme') return `<span class="durum-rozet deneme">Pro deneme · ${h.kalanGun ?? 0} gün kaldı</span>`;
   return '<span class="durum-rozet ucretsiz">Ücretsiz</span>';
 }
 
 function hesapBolumuHtml(): string {
   const h = hesap();
+  const md = magazaDurumu();
+  const cihazPro = md.pro
+    ? '<p class="ipucu">✓ Bu cihazda Kilerim Pro satın alınmış.</p>'
+    : md.denemeBitis && Date.parse(md.denemeBitis) > Date.now()
+      ? `<p class="ipucu">🎁 Pro deneme ${new Date(md.denemeBitis).toLocaleDateString('tr-TR')} tarihine kadar açık.</p>`
+      : '';
   if (!sunucuVar())
     return `<div class="bolum"><h3>Hesabım</h3><p class="aciklama" style="margin:0">Hesap ve Pro özellikleri yakında.</p></div>`;
   if (!h)
     return `<div class="bolum hesap-kart">
-      <h3>Hesabım ${durumRozeti(null)}</h3>
-      <p class="aciklama" style="margin:4px 0 12px">Kayıt ol, <b>30 gün Pro'yu ücretsiz dene</b>: sınırsız ürün, kamerayla okuma, tüm tarifler. Hesabın 2 cihazda açılır, liste kendiliğinden eşitlenir.</p>
+      <h3>Hesabım ${proMu() ? '<span class="durum-rozet pro">Pro</span>' : durumRozeti(null)}</h3>
+      ${cihazPro}
+      <p class="aciklama" style="margin:4px 0 12px">${
+        proMu()
+          ? 'Hesap açarsan Pro\'n ve listen ikinci cihazında da açılır; liste kendiliğinden eşitlenir.'
+          : platform() === 'ios'
+            ? 'Hesap açarsan listen 2 cihaz arasında kendiliğinden eşitlenir; satın aldığın Pro iki cihazda da açılır.'
+            : 'Kayıt ol, <b>30 gün Pro\'yu ücretsiz dene</b>: sınırsız ürün, kamerayla okuma, tüm tarifler. Hesabın 2 cihazda açılır, liste kendiliğinden eşitlenir.'
+      }</p>
       <div class="satir"><button class="dugme ana" data-eylem="kayit">Kayıt ol</button><button class="dugme" data-eylem="giris">Giriş yap</button><button class="dugme" data-eylem="pro-goster">Planlar</button></div>
     </div>`;
   const son = sonHesapEsitleme();
   return `<div class="bolum hesap-kart">
     <h3>Hesabım ${durumRozeti(h)}</h3>
     <div class="hesap-ad">👤 ${kac(h.kullaniciAdi)}</div>
+    ${cihazPro}
     ${h.durum === 'ucretsiz' ? `<p class="ipucu">${h.denemeKullanildi ? 'Deneme süren bitti.' : ''} Ücretsiz sürümde en fazla ${h.ucretsizUrun} ürün eklenebilir.</p>` : ''}
     <label class="alan">Cihazlar (${h.cihazlar.length}/${h.maksCihaz}) · liste bu cihazlar arasında eşitlenir</label>
     ${h.cihazlar
@@ -1068,7 +1104,8 @@ function hesapBolumuHtml(): string {
     <div class="durum-metin">Son eşitleme: ${son ? new Date(son).toLocaleString('tr-TR') : '—'}</div>
     <div class="satir" style="margin-top:10px">
       <button class="dugme" data-eylem="sync-simdi">Şimdi eşitle</button>
-      ${h.durum === 'ucretsiz' ? '<button class="dugme ana" data-eylem="pro-goster">Pro\'ya geç</button>' : ''}
+      ${h.durum === 'ucretsiz' && !proMu() ? '<button class="dugme ana" data-eylem="pro-goster">Pro\'ya geç</button>' : ''}
+      ${satinAlmaVar() ? '<button class="dugme" data-eylem="geri-yukle">Satın alımları geri yükle</button>' : ''}
       <button class="dugme" data-eylem="sifre-degistir">Şifre değiştir</button>
       <button class="dugme" data-eylem="cikis">Çıkış yap</button>
       <button class="dugme tehlike" data-eylem="hesap-sil">Hesabı sil</button>
@@ -1116,22 +1153,85 @@ function UCRETSIZ_URUN_YAZI() {
 
 async function proEkrani(neden: 'urun' | 'kamera' | 'genel') {
   const h = hesap();
+  const ios = platform() === 'ios' || import.meta.env.VITE_SAHTE_MAGAZA === '1';
+  const md = magazaDurumu();
+  const acik = proMu();
   const { perde, kapat } = sayfaAc(`
     <div class="sayfa-ust"><h2>Kilerim Pro</h2><button class="kapat" data-kapat aria-label="Kapat">✕</button></div>
     ${PRO_NEDEN[neden] ? `<p class="pro-neden">🔒 ${kac(neden === 'urun' ? `Ücretsiz sürümde en fazla ${urunSiniri()} ürün eklenebilir.` : PRO_NEDEN[neden])}</p>` : ''}
     <div class="planlar"><p class="aciklama">Planlar yükleniyor…</p></div>
-    <div class="satir" style="margin-top:14px">${
-      !sunucuVar()
-        ? '<p class="ipucu">Hesap ve Pro yakında açılacak.</p>'
-        : !h
-          ? '<button class="dugme ana genis" data-p="kayit">Kayıt ol ve 30 gün ücretsiz dene</button><button class="dugme genis" data-p="giris">Hesabım var, giriş yap</button>'
-          : h.durum === 'ucretsiz'
-            ? `<p class="ipucu">${h.denemeKullanildi ? 'Deneme süren doldu. ' : ''}Pro yakında App Store ve Google Play üzerinden satın alınabilecek. Sana verilmiş bir Pro hesabı varsa onunla giriş yap.</p><button class="dugme genis" data-p="giris">Başka hesapla giriş yap</button>`
-            : `<p class="ipucu">Pro'n açık ${durumRozeti(h)}</p>`
+    <div class="pro-dugmeler">${
+      acik
+        ? `<p class="ipucu">Pro'n açık ${
+            md.pro
+              ? '<span class="durum-rozet pro">Satın alındı</span>'
+              : h && h.durum !== 'ucretsiz'
+                ? durumRozeti(h)
+                : md.denemeBitis
+                  ? `<span class="durum-rozet deneme">Deneme · ${new Date(md.denemeBitis).toLocaleDateString('tr-TR')} tarihine kadar</span>`
+                  : ''
+          }</p>${!md.pro && satinAlmaVar() ? '<button class="dugme ana genis" data-p="satin-al">Pro\'yu satın al · <span data-fiyat="pro">99,99 ₺</span> (tek seferlik)</button>' : ''}`
+        : satinAlmaVar()
+          ? `<button class="dugme ana genis" data-p="satin-al">Pro'yu satın al · <span data-fiyat="pro">99,99 ₺</span> (tek seferlik)</button>
+             ${
+               ios
+                 ? md.denemeKullanildi
+                   ? ''
+                   : `<button class="dugme genis" data-p="deneme">🎁 30 gün ücretsiz dene (<span data-fiyat="deneme">0 ₺</span>)</button>`
+                 : !h && sunucuVar()
+                   ? '<button class="dugme genis" data-p="kayit">🎁 Kayıt ol, 30 gün ücretsiz dene</button>'
+                   : ''
+             }
+             <div class="pro-alt">
+               <button class="baglanti" data-p="geri">Satın alımları geri yükle</button>
+               ${ios ? '<button class="baglanti" data-p="kod">Kod kullan</button>' : ''}
+               ${sunucuVar() && !h ? '<button class="baglanti" data-p="giris">Hesabım var</button>' : ''}
+             </div>
+             <p class="ipucu">Ödeme ${ios ? 'Apple kimliğinden' : 'Google Play hesabından'} alınır. Tek seferlik satın alma; abonelik değildir, yenilenmez.${ios ? ' Deneme 30 gün sonra kendiliğinden biter, ücret alınmaz.' : ''}</p>`
+          : `<p class="ipucu">Pro, iPhone ve Android uygulamasından satın alınabilir.${sunucuVar() ? ' Satın aldığın hesapla burada giriş yaparsan Pro burada da açılır.' : ''}</p>
+             ${sunucuVar() && !h ? '<button class="dugme ana genis" data-p="kayit">Kayıt ol, 30 gün ücretsiz dene</button><button class="dugme genis" data-p="giris">Giriş yap</button>' : ''}`
     }</div>`);
+  const isle = async (b: HTMLButtonElement, is: () => Promise<unknown>, tamam: string) => {
+    const eski = b.innerHTML;
+    b.disabled = true;
+    b.textContent = 'Bekleniyor…';
+    try {
+      await is();
+      if (hesap()) await satinAlimlariBagla().catch(() => {});
+      kapat();
+      toast(tamam, undefined, 4000);
+      ciz();
+    } catch (e) {
+      b.disabled = false;
+      b.innerHTML = eski;
+      const m = (e as Error)?.message || '';
+      if (!/cancel|iptal/i.test(m)) toast(m ? `Olmadı: ${m}` : 'İşlem tamamlanmadı');
+    }
+  };
   perde.querySelectorAll<HTMLButtonElement>('[data-p]').forEach(
-    (b) => (b.onclick = () => (kapat(), b.dataset.p === 'kayit' ? kayitEkrani() : girisEkrani())),
+    (b) =>
+      (b.onclick = () => {
+        const p = b.dataset.p;
+        if (p === 'kayit') return kapat(), kayitEkrani();
+        if (p === 'giris') return kapat(), girisEkrani();
+        if (p === 'satin-al') return isle(b, () => proSatinAl(hesap()?.hesapUuid), 'Teşekkürler! Kilerim Pro açıldı');
+        if (p === 'deneme') return isle(b, () => denemeBaslat(hesap()?.hesapUuid), '30 günlük Pro deneme başladı');
+        if (p === 'geri')
+          return isle(
+            b,
+            async () => {
+              const l = await geriYukle();
+              if (!l.length) throw new Error('Bu hesapta geri yüklenecek satın alma bulunamadı');
+            },
+            'Satın alımların geri yüklendi',
+          );
+        if (p === 'kod') return isle(b, () => kodKullan(), 'Kod işlendi');
+      }),
   );
+  fiyatlar().then((f) => {
+    if (f[URUN_PRO]) perde.querySelectorAll('[data-fiyat="pro"]').forEach((e) => (e.textContent = f[URUN_PRO]));
+    if (f[URUN_DENEME]) perde.querySelectorAll('[data-fiyat="deneme"]').forEach((e) => (e.textContent = f[URUN_DENEME]));
+  });
   const pl = await planlar();
   perde.querySelector('.planlar')!.innerHTML = pl
     .map(
@@ -1147,14 +1247,18 @@ async function proEkrani(neden: 'urun' | 'kamera' | 'genel') {
 function kayitEkrani() {
   const { perde, kapat } = sayfaAc(`
     <div class="sayfa-ust"><h2>Kayıt ol</h2><button class="kapat" data-kapat aria-label="Kapat">✕</button></div>
-    <p class="aciklama">Kayıt olunca <b>30 gün Pro</b> ücretsiz açılır. Hesabın en fazla 2 cihazda kullanılabilir; liste bu cihazlar arasında eşitlenir.</p>
+    <p class="aciklama">${
+      platform() === 'ios'
+        ? 'Hesabın en fazla 2 cihazda kullanılabilir; liste bu cihazlar arasında eşitlenir. Satın aldığın Pro ya da başlattığın deneme hesabına bağlanır.'
+        : 'Kayıt olunca <b>30 gün Pro</b> ücretsiz açılır. Hesabın en fazla 2 cihazda kullanılabilir; liste bu cihazlar arasında eşitlenir.'
+    }</p>
     <div class="planlar"></div>
     <label class="alan">Kullanıcı adı</label>
     <input class="girdi" data-k="ad" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="username" placeholder="ör. celal84">
     <label class="alan">Şifre (en az 6 karakter)</label>
     <div class="kaydet-satir"><input class="girdi" data-k="sifre" type="password" autocomplete="new-password"><button class="dugme" data-k="goster">👁</button></div>
     <div class="ipucu" data-k="mesaj"></div>
-    <div class="form-alt"><button class="dugme ana" data-k="gonder">Kayıt ol ve denemeyi başlat</button></div>
+    <div class="form-alt"><button class="dugme ana" data-k="gonder">${platform() === 'ios' ? 'Kayıt ol' : 'Kayıt ol ve denemeyi başlat'}</button></div>
     <p class="ipucu">Kayıtla birlikte kullanıcı adın, şifrenin şifrelenmiş özeti, cihaz adın ve listen Kilerim sunucusunda saklanır. Hesabını Ayarlar'dan istediğin an silebilirsin.</p>`);
   planlar().then(
     (pl) =>
@@ -1170,7 +1274,12 @@ function kayitEkrani() {
     try {
       const r = await kayitOl($k('ad').value.trim(), $k('sifre').value);
       kapat();
-      toast(r.mesaj ?? `Hoş geldin ${r.hesap.kullaniciAdi}! 30 gün Pro açık.`, undefined, 5000);
+      const h2 = hesap() ?? r.hesap;
+      toast(
+        r.mesaj ?? (h2.durum === 'ucretsiz' ? `Hoş geldin ${h2.kullaniciAdi}!` : `Hoş geldin ${h2.kullaniciAdi}! ${h2.durum === 'pro' ? 'Pro açık.' : `${h2.kalanGun} gün Pro deneme açık.`}`),
+        undefined,
+        5000,
+      );
       syncDurum = 'bekliyor';
       ciz();
       simdiEsitle();
@@ -1401,6 +1510,13 @@ ciz();
 servisIsciKaydet();
 if (esitlemeVar()) simdiEsitle();
 hesabiTazele();
+if (platform() !== 'web')
+  geriYukle()
+    .then(async (l) => {
+      if (l.length && hesap()) await satinAlimlariBagla();
+      if (l.length) ciz();
+    })
+    .catch(() => {});
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') {
     if (esitlemeVar()) simdiEsitle();

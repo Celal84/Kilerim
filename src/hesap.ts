@@ -2,6 +2,7 @@
 // Sunucu: sunucu/ klasöründeki Cloudflare Worker. Adresi derlemede VITE_SUNUCU ile verilir.
 
 import { birlestir, cihazId, duzelt, type Veri } from './store';
+import { islemler, magazaProMu, platform, type MagazaIslem } from './magaza';
 
 export const SUNUCU: string = (import.meta.env.VITE_SUNUCU as string | undefined)?.replace(/\/+$/, '') ?? '';
 const ANAHTAR = 'kilerim.hesap';
@@ -16,6 +17,8 @@ export interface Cihaz {
 
 export interface Hesap {
   kullaniciAdi: string;
+  /** Mağaza satın alımını hesaba bağlamak için (Apple appAccountToken) */
+  hesapUuid?: string;
   durum: 'pro' | 'deneme' | 'ucretsiz';
   bitis: string | null;
   kalanGun: number | null;
@@ -75,8 +78,9 @@ export function sonHesapEsitleme(): string | undefined {
   return oku()?.sonEsitleme;
 }
 
-/** Pro ya da deneme süresi devam ediyor mu? İnternet yokken son bilinen bitiş tarihine bakar. */
+/** Pro ya da deneme süresi devam ediyor mu? Hesap, ya da bu cihazdaki mağaza satın alımı. İnternet yokken son bilinen bitiş tarihine bakar. */
 export function proMu(): boolean {
+  if (magazaProMu()) return true;
   const h = hesap();
   if (!h || h.durum === 'ucretsiz') return false;
   return !h.bitis || Date.parse(h.bitis) > Date.now();
@@ -133,10 +137,11 @@ export async function planlar(): Promise<Plan[]> {
 
 export async function kayitOl(kullaniciAdi: string, sifre: string): Promise<{ hesap: Hesap; mesaj?: string }> {
   const r = await istek<{ token: string; hesap: Hesap; mesaj?: string }>('/kayit', {
-    govde: { kullaniciAdi, sifre, cihazId: cihazId(), cihazAdi: cihazAdi() },
+    govde: { kullaniciAdi, sifre, cihazId: cihazId(), cihazAdi: cihazAdi(), platform: platform() },
     oturumlu: false,
   });
   yaz({ token: r.token, hesap: r.hesap });
+  await satinAlimlariBagla().catch(() => {});
   return r;
 }
 
@@ -146,7 +151,31 @@ export async function girisYap(kullaniciAdi: string, sifre: string, cikarilacakC
     oturumlu: false,
   });
   yaz({ token: r.token, hesap: r.hesap });
-  return r.hesap;
+  await satinAlimlariBagla().catch(() => {});
+  return oku()?.hesap ?? r.hesap;
+}
+
+/**
+ * Bu cihazdaki mağaza satın alımlarını (Pro, iPhone denemesi) hesaba bağlar; sunucu Apple/Google'a doğrulatır.
+ * Böylece hesabın diğer cihazında da Pro açılır.
+ */
+export async function satinAlimlariBagla(liste: MagazaIslem[] = islemler()): Promise<Hesap | null> {
+  const k = oku();
+  if (!k || !liste.length || platform() === 'web' && import.meta.env.VITE_SAHTE_MAGAZA !== '1') return k?.hesap ?? null;
+  let son: Hesap | null = k.hesap;
+  for (const i of liste) {
+    try {
+      const r = await istek<{ hesap: Hesap }>('/satin-alma', {
+        govde: { platform: platform() === 'web' ? 'ios' : platform(), urun: i.urun, islemId: i.islemId },
+      });
+      son = r.hesap;
+    } catch (e) {
+      if (!(e instanceof HesapHatasi) || e.kod !== 'baska_hesap') throw e;
+    }
+  }
+  const g = oku();
+  if (g && son) yaz({ ...g, hesap: son });
+  return son;
 }
 
 export async function hesapYenile(): Promise<Hesap | null> {

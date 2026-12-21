@@ -2,6 +2,7 @@
 CREATE TABLE IF NOT EXISTS kullanicilar (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   kullanici_adi TEXT NOT NULL UNIQUE COLLATE NOCASE,
+  hesap_uuid TEXT UNIQUE,     -- mağaza satın alımını hesaba bağlar (Apple appAccountToken / Google hesap kimliği)
   sifre_hash TEXT NOT NULL,
   tuz TEXT NOT NULL,
   olusturma TEXT NOT NULL,
@@ -36,4 +37,14 @@ CREATE TABLE IF NOT EXISTS veriler (
   kullanici_id INTEGER PRIMARY KEY REFERENCES kullanicilar(id) ON DELETE CASCADE,
   icerik TEXT NOT NULL,
   guncelleme TEXT NOT NULL
+);
+
+-- Mağaza satın alımları: bir satın alma yalnızca bir hesaba bağlanır
+CREATE TABLE IF NOT EXISTS satin_almalar (
+  kimlik TEXT PRIMARY KEY,    -- 'ios:<originalTransactionId>' | 'android:<orderId>'
+  kullanici_id INTEGER NOT NULL REFERENCES kullanicilar(id) ON DELETE CASCADE,
+  urun TEXT NOT NULL,
+  tarih TEXT NOT NULL,
+  ortam TEXT,
+  kayit TEXT NOT NULL
 );

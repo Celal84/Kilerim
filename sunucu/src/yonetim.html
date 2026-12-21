@@ -106,7 +106,7 @@ async function listele() {
     const r = await api('hesaplar?q=' + encodeURIComponent($('ara').value.trim()));
     $('liste').innerHTML = r.hesaplar.length ? `<table><tr><th>Hesap</th><th>Durum</th><th>İşlem</th></tr>${r.hesaplar.map((h) => `
       <tr><td><b>${kac(h.kullanici_adi)}</b><div class="kucuk">${kac(h.not_yonetim || '')} · ${h.cihaz_sayisi} cihaz · ${new Date(h.olusturma).toLocaleDateString('tr-TR')}</div></td>
-      <td><span class="rozet ${h.durum}">${durumYazi[h.durum]}</span><div class="kucuk">${h.durum === 'ucretsiz' ? '' : h.bitis ? new Date(h.bitis).toLocaleDateString('tr-TR') + "'e kadar" : 'süresiz'}</div></td>
+      <td><span class="rozet ${h.durum}">${durumYazi[h.durum]}</span><div class="kucuk">${h.pro_kaynak ? ({ app_store: 'App Store', google_play: 'Google Play', yonetim: 'Senin verdiğin' })[h.pro_kaynak] + ' · ' : ''}${h.durum === 'ucretsiz' ? '' : h.bitis ? new Date(h.bitis).toLocaleDateString('tr-TR') + ' tarihine kadar' : 'süresiz'}</div></td>
       <td class="islemler" data-ad="${kac(h.kullanici_adi)}">
         <button onclick="proVer(this,365)">+1 yıl</button><button onclick="proVer(this,30)">+30 gün</button><button onclick="proVer(this,0)">Süresiz</button>
         <button onclick="proKaldir(this)">Pro kaldır</button><button onclick="sifirla(this)">Şifre sıfırla</button>

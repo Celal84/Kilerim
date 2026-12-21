@@ -14,7 +14,13 @@
   "vars": {
     "DENEME_GUN": "30",
     "UCRETSIZ_URUN": "10",
-    "MAKS_CIHAZ": "2"
+    "MAKS_CIHAZ": "2",
+    "PRO_FIYAT": "99,99 ₺ · tek seferlik"
   }
-  // Gizli: YONETIM_ANAHTARI → `npx wrangler secret put YONETIM_ANAHTARI`
+  // Gizli değerler (`npx wrangler secret put AD`):
+  //   YONETIM_ANAHTARI      yönetim sayfasının şifresi
+  //   APPLE_IAP_KEY         App Store Connect → Kullanıcılar ve Erişim → Entegrasyonlar → Uygulama İçi Satın Alma anahtarı (.p8 içeriği)
+  //   APPLE_IAP_KEY_ID      o anahtarın Key ID'si
+  //   APPLE_ISSUER_ID       aynı sayfadaki Issuer ID
+  //   GOOGLE_SERVIS_HESABI  Play Console'a bağlı servis hesabının JSON anahtarı (tek satır)
 }

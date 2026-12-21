@@ -2,6 +2,7 @@
 // Kayıt/giriş, 30 gün Pro deneme, Pro süresi, hesap başına 2 cihaz, cihazlar arası liste eşitleme,
 // hesap silme ve geliştiricinin kullandığı yönetim sayfası (/yonetim).
 import YONETIM_SAYFASI from './yonetim.html';
+import { DogrulamaHatasi, URUN_DENEME, URUN_PRO, appleDogrula, googleDogrula, sahteDogrula } from './magaza.js';
 
 const IZINLI_KOKENLER = [
   'capacitor://localhost', // iPhone uygulaması
@@ -103,6 +104,7 @@ async function hesapBilgisi(env, k, cihazId) {
   const d = hesapDurumu(k, env);
   return {
     kullaniciAdi: k.kullanici_adi,
+    hesapUuid: k.hesap_uuid,
     ...d,
     kalanGun: d.bitis ? Math.max(0, Math.ceil((Date.parse(d.bitis) - Date.now()) / 86400000)) : null,
     maksCihaz: Number(env.MAKS_CIHAZ || 2),
@@ -122,9 +124,10 @@ function planlar(env) {
     {
       id: 'pro',
       ad: 'Pro',
-      fiyat: 'Yakında mağazadan',
+      fiyat: env.PRO_FIYAT || '99,99 ₺ · tek seferlik',
       ozellikler: ['Sınırsız ürün', 'Barkod ve son kullanma tarihini kamerayla okuma', '300+ tarifin tamamı', `${env.MAKS_CIHAZ || 2} cihazda aynı liste`],
       deneme: `${env.DENEME_GUN || 30} gün ücretsiz dene`,
+      urun: URUN_PRO,
     },
   ];
 }
@@ -158,9 +161,44 @@ async function cihazOturumuAc(env, kullaniciId, cihazId, cihazAdi) {
   return token;
 }
 
+// ---------- mağaza satın alımı ----------
+async function satinAlmaBagla(istek, env, k) {
+  const { platform, urun, islemId } = await govde(istek);
+  if (![URUN_PRO, URUN_DENEME].includes(urun) || typeof islemId !== 'string' || !islemId) return hata('bicim', 'Geçersiz satın alma.', 400, istek);
+  let s;
+  try {
+    if (env.SAHTE_DOGRULAMA === '1' && islemId.startsWith('test-')) s = sahteDogrula(urun, islemId);
+    else if (platform === 'ios') s = await appleDogrula(env, islemId);
+    else if (platform === 'android') s = await googleDogrula(env, urun, islemId);
+    else return hata('bicim', 'Geçersiz platform.', 400, istek);
+  } catch (e) {
+    if (e instanceof DogrulamaHatasi) return hata(e.kod, e.message, e.kod === 'ayar' ? 503 : 400, istek);
+    throw e;
+  }
+  if (s.urun !== urun) return hata('gecersiz', 'Satın alınan ürün eşleşmiyor.', 400, istek);
+  if (s.iptal) return hata('iptal', 'Bu satın alma iade edilmiş ya da iptal edilmiş.', 400, istek);
+  if (s.hesapBagi && k.hesap_uuid && s.hesapBagi !== k.hesap_uuid) return hata('baska_hesap', 'Bu satın alma başka bir hesaba ait.', 409, istek);
+  const var_ = await env.DB.prepare('SELECT kullanici_id FROM satin_almalar WHERE kimlik = ?').bind(s.kimlik).first();
+  if (var_ && var_.kullanici_id !== k.id) return hata('baska_hesap', 'Bu satın alma başka bir hesaba bağlı.', 409, istek);
+  if (!var_)
+    await env.DB.prepare('INSERT INTO satin_almalar (kimlik, kullanici_id, urun, tarih, ortam, kayit) VALUES (?, ?, ?, ?, ?, ?)')
+      .bind(s.kimlik, k.id, s.urun, s.tarih, s.ortam, simdi())
+      .run();
+  if (s.urun === URUN_PRO) {
+    await env.DB.prepare('UPDATE kullanicilar SET pro_bitis = ?, pro_kaynak = ? WHERE id = ?')
+      .bind('sinirsiz', platform === 'ios' ? 'app_store' : 'google_play', k.id)
+      .run();
+  } else {
+    const bitis = new Date(Date.parse(s.tarih) + Number(env.DENEME_GUN || 30) * 86400000).toISOString();
+    if (!k.deneme_bitis || k.deneme_bitis < bitis) await env.DB.prepare('UPDATE kullanicilar SET deneme_bitis = ? WHERE id = ?').bind(bitis, k.id).run();
+  }
+  const guncel = await env.DB.prepare('SELECT * FROM kullanicilar WHERE id = ?').bind(k.id).first();
+  return yanit({ hesap: await hesapBilgisi(env, guncel, k.oturum_cihaz) }, 200, istek);
+}
+
 // ---------- uygulama uçları ----------
 async function kayit(istek, env) {
-  const { kullaniciAdi, sifre, cihazId, cihazAdi } = await govde(istek);
+  const { kullaniciAdi, sifre, cihazId, cihazAdi, platform } = await govde(istek);
   if (!kullaniciAdiGecerli(kullaniciAdi)) return hata('kullanici_adi', 'Kullanıcı adı 3-30 karakter olmalı; harf, rakam, nokta, tire ve alt çizgi kullanılabilir.', 400, istek);
   if (typeof sifre !== 'string' || sifre.length < 6) return hata('sifre', 'Şifre en az 6 karakter olmalı.', 400, istek);
   if (typeof cihazId !== 'string' || cihazId.length < 8) return hata('cihaz', 'Cihaz bilgisi eksik.', 400, istek);
@@ -170,16 +208,18 @@ async function kayit(istek, env) {
   const oncekiDeneme = await env.DB.prepare('SELECT 1 FROM deneme_cihazlari WHERE cihaz_id = ?').bind(cihazId).first();
   const tuz = b64(rastgele(16));
   const t = simdi();
-  const deneme = oncekiDeneme ? null : gunSonra(Number(env.DENEME_GUN || 30));
+  // iPhone'da deneme Apple kuralı gereği 0 ₺'lik uygulama içi satın almayla başlar; kayıtla verilmez.
+  const iosMu = platform === 'ios';
+  const deneme = oncekiDeneme || iosMu ? null : gunSonra(Number(env.DENEME_GUN || 30));
   const sonuc = await env.DB.prepare(
-    'INSERT INTO kullanicilar (kullanici_adi, sifre_hash, tuz, olusturma, deneme_bitis) VALUES (?, ?, ?, ?, ?) RETURNING *',
+    'INSERT INTO kullanicilar (kullanici_adi, hesap_uuid, sifre_hash, tuz, olusturma, deneme_bitis) VALUES (?, ?, ?, ?, ?, ?) RETURNING *',
   )
-    .bind(kullaniciAdi, await sifreHash(sifre, tuz), tuz, t, deneme)
+    .bind(kullaniciAdi, crypto.randomUUID(), await sifreHash(sifre, tuz), tuz, t, deneme)
     .first();
   if (deneme) await env.DB.prepare('INSERT INTO deneme_cihazlari (cihaz_id, kullanici_id, tarih) VALUES (?, ?, ?)').bind(cihazId, sonuc.id, t).run();
   const token = await cihazOturumuAc(env, sonuc.id, cihazId, cihazAdi);
   return yanit(
-    { token, hesap: await hesapBilgisi(env, sonuc, cihazId), mesaj: deneme ? undefined : 'Bu cihazda deneme süresi daha önce kullanılmış.' },
+    { token, hesap: await hesapBilgisi(env, sonuc, cihazId), mesaj: deneme || iosMu ? undefined : 'Bu cihazda deneme süresi daha önce kullanılmış.' },
     201,
     istek,
   );
@@ -259,6 +299,8 @@ async function uygulamaUclari(istek, env, yol) {
     return yanit({ tamam: true }, 200, istek);
   }
 
+  if (yol === '/satin-alma' && m === 'POST') return satinAlmaBagla(istek, env, k);
+
   if (yol === '/veri' && m === 'GET') {
     const v = await env.DB.prepare('SELECT icerik, guncelleme FROM veriler WHERE kullanici_id = ?').bind(k.id).first();
     return yanit({ icerik: v ? JSON.parse(v.icerik) : null, guncelleme: v?.guncelleme ?? null }, 200, istek);
@@ -313,9 +355,9 @@ async function yonetimUclari(istek, env, yol) {
     const sifre = g.sifre && g.sifre.length >= 6 ? g.sifre : okunurSifre();
     const tuz = b64(rastgele(16));
     await env.DB.prepare(
-      'INSERT INTO kullanicilar (kullanici_adi, sifre_hash, tuz, olusturma, pro_bitis, pro_kaynak, not_yonetim) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      'INSERT INTO kullanicilar (kullanici_adi, hesap_uuid, sifre_hash, tuz, olusturma, pro_bitis, pro_kaynak, not_yonetim) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
     )
-      .bind(g.kullaniciAdi, await sifreHash(sifre, tuz), tuz, simdi(), g.pro === false ? null : bitis(g.gun), g.pro === false ? null : 'yonetim', g.not || null)
+      .bind(g.kullaniciAdi, crypto.randomUUID(), await sifreHash(sifre, tuz), tuz, simdi(), g.pro === false ? null : bitis(g.gun), g.pro === false ? null : 'yonetim', g.not || null)
       .run();
     return yanit({ kullaniciAdi: g.kullaniciAdi, sifre }, 201, istek);
   }

@@ -1,6 +1,7 @@
 # Değişiklikler
 
 ## Plan – 21.12.2026 (yayınlanmadı)
+- Uygulama içi satın alma: Kilerim Pro tek seferlik (99,99 ₺); iPhone'da 30 gün deneme 0 ₺'lik ürünle; "Satın alımları geri yükle", iPhone'da "Kod kullan" (Apple teklif kodları). Hesap gerekmez; hesap açıksa satın alma hesaba bağlanır, 2. cihazda da açılır. Sunucu satın alımları Apple (App Store Server API) ve Google Play'e doğrulatır, bir satın alma tek hesaba bağlanır. Kurulum: docs/satin-alma.md.
 - Paylaşım: Gist ID ve token ayrı ayrı kaydedilir (her birinin yanında 📋 yapıştır ve Kaydet); yedek dosyası bunları da içerir (isteğe bağlı, uyarıyla), yüklemede sorulur.
 - Hesap: kullanıcı adı + şifreyle kayıt/giriş, kayıtta planlar, 30 gün Pro deneme, hesap başına 2 cihaz ve cihazlar arası otomatik eşitleme, şifre değiştirme, hesabı silme.
 - Pro: ücretsiz sürümde en fazla 10 ürün; kamerayla barkod/tarih okuma ve 307 tarifin tamamı Pro.
