@@ -16,10 +16,13 @@
   --sari: #b98900; --sari-z: #fff5d6;
   --yesil: #1f8f4e; --yesil-z: #e6f5ec;
   --gri-z: #efe9e0;
-  --dolap-ic: linear-gradient(180deg, #f8f3ea 0%, #efe5d5 100%);
-  --dolap-kasa: #fbf8f2;
-  --raf-cam: rgba(120, 160, 150, 0.35);
-  --kutu: rgba(255, 255, 255, 0.78);
+  --dolap-ic: linear-gradient(180deg, #f4f9fb 0%, #e3eef2 55%, #d6e4ea 100%);
+  --dolap-kasa: linear-gradient(145deg, #ffffff 0%, #e7ecee 45%, #cfd8dc 100%);
+  --dolap-cizgi: #b9c7cd;
+  --raf-cam: linear-gradient(180deg, rgba(170, 215, 225, 0.95) 0%, rgba(120, 175, 190, 0.9) 100%);
+  --raf-parlak: rgba(255, 255, 255, 0.9);
+  --kutu: #ffffff;
+  --raf-etiket: #2f6b4f;
   --golge: 0 1px 2px rgba(43, 33, 24, 0.04), 0 6px 18px rgba(43, 33, 24, 0.06);
   --golge-buyuk: 0 1px 1px rgba(43, 33, 24, 0.04), 0 10px 30px rgba(43, 33, 24, 0.08);
   --ust: env(safe-area-inset-top, 0px);
@@ -39,8 +42,7 @@
   --ana: #1f7a57;
   --ana-golge: rgba(31, 122, 87, 0.35);
   --gri-z: #e4ece6;
-  --dolap-ic: linear-gradient(180deg, #f4faf6 0%, #e2efe6 100%);
-  --dolap-kasa: #f8fcf9;
+  --dolap-ic: linear-gradient(180deg, #f3faf6 0%, #dfeee6 60%, #d2e6da 100%);
 }
 [data-tema='koyu'] {
   --zemin: #15120f;
@@ -59,10 +61,13 @@
   --sari: #f2c94c; --sari-z: rgba(242, 201, 76, 0.14);
   --yesil: #5ccf8b; --yesil-z: rgba(92, 207, 139, 0.14);
   --gri-z: #2c2620;
-  --dolap-ic: linear-gradient(180deg, #2a241e 0%, #1e1a16 100%);
-  --dolap-kasa: #2f2923;
-  --raf-cam: rgba(140, 200, 180, 0.25);
-  --kutu: rgba(255, 255, 255, 0.06);
+  --dolap-ic: linear-gradient(180deg, #24343b 0%, #1a262b 100%);
+  --dolap-kasa: linear-gradient(145deg, #4a4f52 0%, #33383b 50%, #24282a 100%);
+  --dolap-cizgi: #12171a;
+  --raf-cam: linear-gradient(180deg, rgba(120, 190, 210, 0.55) 0%, rgba(70, 130, 150, 0.55) 100%);
+  --raf-parlak: rgba(255, 255, 255, 0.35);
+  --kutu: #2a2520;
+  --raf-etiket: #4fb683;
   --golge: 0 1px 2px rgba(0, 0, 0, 0.3), 0 6px 18px rgba(0, 0, 0, 0.25);
   --golge-buyuk: 0 10px 30px rgba(0, 0, 0, 0.35);
   color-scheme: dark;
@@ -87,7 +92,7 @@ header.ust {
   backdrop-filter: saturate(1.4) blur(12px); -webkit-backdrop-filter: saturate(1.4) blur(12px);
   display: flex; align-items: center; gap: 10px;
 }
-.marka { display: flex; align-items: baseline; gap: 8px; flex: 1; min-width: 0; }
+.marka { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; }
 .marka h1 { margin: 0; font-family: ui-serif, 'New York', Georgia, serif; font-size: 26px; font-weight: 700; letter-spacing: -0.02em; }
 .marka small { color: var(--soluk); font-size: 13px; font-variant-numeric: tabular-nums; }
 .esit-nokta { width: 9px; height: 9px; border-radius: 50%; background: var(--soluk); opacity: 0.6; flex: none; }
@@ -315,23 +320,46 @@ label.alan { display: block; font-size: 13px; font-weight: 600; color: var(--sol
 .urun-simge { position: relative; }
 
 /* Sanal dolap (raf görünümü) */
+/* Sanal dolap: kasa + açık kapı kolu + aydınlatılmış iç + kalın cam raflar */
+.dolap {
+  position: relative; border-radius: 34px; padding: 14px 14px 18px; margin-top: 4px;
+  background: var(--dolap-kasa); box-shadow: 0 18px 40px rgba(20, 40, 50, 0.25), 0 2px 4px rgba(0, 0, 0, 0.15), inset 0 1px 0 rgba(255, 255, 255, 0.8);
+}
+.dolap::after { /* kapı kolu */
+  content: ''; position: absolute; right: -7px; top: 70px; width: 12px; height: 120px; border-radius: 8px;
+  background: linear-gradient(90deg, #9aa6ab, #e9eef0 45%, #8d989d); box-shadow: 0 3px 8px rgba(0, 0, 0, 0.25);
+}
+.dolap-ust { display: flex; align-items: center; justify-content: space-between; padding: 0 8px 10px; }
+.dolap-ust b { font-size: 13px; letter-spacing: 0.08em; text-transform: uppercase; color: #6c7a80; }
+.dolap-ust span { display: flex; gap: 6px; }
+.dolap-ust i { width: 8px; height: 8px; border-radius: 50%; background: #7ed3a3; box-shadow: 0 0 8px #7ed3a3; }
 .dolap-ic {
-  position: relative; background: var(--dolap-ic); border-radius: 26px; padding: 26px 12px 6px;
-  border: 7px solid var(--dolap-kasa); box-shadow: var(--golge-buyuk), inset 0 6px 18px rgba(0, 0, 0, 0.06);
+  position: relative; background: var(--dolap-ic); border-radius: 22px; padding: 34px 12px 8px; overflow: hidden;
+  border: 1px solid var(--dolap-cizgi);
+  box-shadow: inset 0 10px 26px rgba(20, 50, 60, 0.18), inset 0 -8px 20px rgba(20, 50, 60, 0.1), inset 6px 0 14px rgba(20, 50, 60, 0.08), inset -6px 0 14px rgba(20, 50, 60, 0.08);
 }
-.dolap-ic::before {
-  content: ''; position: absolute; top: 9px; left: 30%; right: 30%; height: 6px; border-radius: 6px;
-  background: linear-gradient(90deg, rgba(255, 250, 230, 0.4), #fffbe9, rgba(255, 250, 230, 0.4));
-  box-shadow: 0 6px 22px 6px rgba(255, 244, 200, 0.55);
+.dolap-ic::before { /* tavan ışığı */
+  content: ''; position: absolute; top: 10px; left: 26%; right: 26%; height: 8px; border-radius: 8px;
+  background: linear-gradient(90deg, rgba(255, 255, 240, 0.5), #fffdf0, rgba(255, 255, 240, 0.5));
+  box-shadow: 0 8px 30px 12px rgba(255, 250, 215, 0.75);
 }
-.raf { margin-bottom: 16px; }
-.raf h3 { margin: 0 2px 8px; font-size: 14px; font-weight: 750; color: var(--murekkep); opacity: 0.85; display: flex; gap: 6px; align-items: center; }
+.raf { margin-bottom: 18px; position: relative; }
+.raf h3 {
+  display: inline-flex; gap: 6px; align-items: center; margin: 0 0 9px 2px; padding: 4px 11px 4px 8px; border-radius: 999px;
+  font-size: 13px; font-weight: 800; color: #fff; background: var(--raf-etiket); box-shadow: 0 2px 6px rgba(0, 0, 0, 0.18);
+}
+.raf h3 small { opacity: 0.8; font-weight: 700; }
 .raf-urunler {
-  display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 8px;
-  padding-bottom: 10px; border-bottom: 5px solid var(--raf-cam); border-radius: 0 0 4px 4px;
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 9px; padding: 0 2px 12px; position: relative;
+}
+.raf-urunler::after { /* kalın cam raf */
+  content: ''; position: absolute; left: -12px; right: -12px; bottom: 0; height: 10px;
+  background: var(--raf-cam); border-top: 2px solid var(--raf-parlak);
+  box-shadow: 0 6px 12px rgba(20, 60, 75, 0.25);
 }
 .kutu {
-  position: relative; border: 1px solid var(--kenar); background: var(--kutu); border-radius: 16px;
+  position: relative; border: 1px solid rgba(0, 0, 0, 0.06); background: var(--kutu); border-radius: 16px; z-index: 1;
+  box-shadow: 0 4px 10px rgba(20, 50, 60, 0.16), 0 1px 2px rgba(0, 0, 0, 0.08);
   padding: 10px 6px 8px; display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center;
   backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); transition: transform 0.12s ease;
 }
@@ -418,3 +446,6 @@ nav.alt button { padding: 4px 6px; min-width: 64px; }
   position: absolute; top: 6px; right: 6px; font-size: 10.5px; font-weight: 700; padding: 1px 6px; border-radius: 6px;
   background: rgba(255, 255, 255, 0.9); color: #5f5346; border: 1px solid rgba(0, 0, 0, 0.06);
 }
+.bolum-baslik { margin: 18px 2px 10px; font-size: 16px; font-weight: 750; }
+.tarif-kat { font-size: 12px; color: var(--soluk); margin: -4px 0 6px; }
+.marka-logo { width: 30px; height: 30px; align-self: center; border-radius: 8px; }

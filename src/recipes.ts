@@ -1,10 +1,15 @@
 // Bitmek üzere olan ürünlerle basit tarif önerisi. İnternet ve API anahtarı gerektirmez.
 
 import { kalanGun } from './dates';
+import corbaEt from './tarifler/corba-et';
+import sebzeBakliyat from './tarifler/sebze-bakliyat';
+import kahvaltiHamurTatli from './tarifler/kahvalti-hamur-tatli';
 import type { Kayit } from './store';
 
 export interface Tarif {
   ad: string;
+  kategori?: string;
+  simge?: string;
   /** Her öğe bir malzeme; "|" ile ayrılanlar eş anlamlıdır. */
   malzemeler: string[];
   sure: string;
@@ -23,7 +28,7 @@ const TARIF_SIMGE: Record<string, string> = {
 };
 
 export function tarifSimge(ad: string): string {
-  return TARIF_SIMGE[ad] ?? '🍽️';
+  return TARIF_SIMGE[ad] ?? TUM_TARIFLER.find((t) => t.ad === ad)?.simge ?? '🍽️';
 }
 
 export const TARIFLER: Tarif[] = [
@@ -65,6 +70,63 @@ export const TARIFLER: Tarif[] = [
   { ad: 'Gözleme / bazlama', malzemeler: ['un', 'yoğurt', 'peynir', 'ıspanak|maydanoz|patates'], sure: '40 dk', adimlar: 'Un, yoğurt ve tuzla yumuşak hamur yoğur, açıp içine peynir ve yeşillik koy, kapatıp sacda ya da tavada pişir.' },
 ];
 
+const ESKI_KATEGORI: Record<string, string> = {
+  Menemen: 'Kahvaltılık', 'Sebzeli omlet': 'Kahvaltılık', 'Mercimek çorbası': 'Çorba', 'Domates çorbası': 'Çorba',
+  'Sebze çorbası': 'Çorba', 'Fırın sebze': 'Sebze yemeği', 'Patates yemeği': 'Sebze yemeği',
+  'Zeytinyağlı taze fasulye': 'Zeytinyağlı', 'Ispanak yemeği': 'Sebze yemeği', 'Kabak mücver': 'Sebze yemeği',
+  'Patlıcan musakka': 'Etli yemek', 'Çoban salata': 'Salata', 'Mevsim salata': 'Salata', Cacık: 'Meze',
+  'Yoğurtlu makarna': 'Makarna', 'Domates soslu makarna': 'Makarna', 'Peynirli tost': 'Kahvaltılık',
+  'Yumurtalı ekmek': 'Kahvaltılık', 'Bayat ekmek köftesi': 'Etli yemek', Sütlaç: 'Tatlı', Muhallebi: 'Tatlı',
+  'Muzlu süt / smoothie': 'İçecek', 'Muzlu kek': 'Tatlı', 'Elmalı kurabiye': 'Tatlı', 'Fırın elma / armut': 'Tatlı',
+  'Meyve kompostosu': 'Tatlı', Reçel: 'Konserve', 'Zeytinyağlı pırasa': 'Zeytinyağlı', 'Tavuk sote': 'Tavuk',
+  'Fırında tavuk ve patates': 'Tavuk', 'Kıymalı ıspanak / kabak': 'Etli yemek', 'Balık buğulama': 'Balık',
+  'Bulgur pilavı': 'Pilav', 'Kuru fasulye / nohut': 'Bakliyat', 'Patates salatası': 'Salata', 'Gözleme / bazlama': 'Hamur işi',
+};
+for (const t of TARIFLER) t.kategori = ESKI_KATEGORI[t.ad] ?? 'Diğer';
+
+/** "Ad|kategori|süre|simge|malzeme, malzeme/eşanlam|yapılış" satırlarını çözer. */
+export function tarifSatirlari(metin: string): Tarif[] {
+  return metin
+    .split('\n')
+    .map((s) => s.trim())
+    .filter(Boolean)
+    .map((satir) => {
+      const [ad, kategori, sure, simge, malzeme, adimlar] = satir.split('|').map((x) => x.trim());
+      return {
+        ad,
+        kategori,
+        sure,
+        simge,
+        adimlar,
+        malzemeler: malzeme
+          .split(',')
+          .map((m) => m.trim().split('/').map((x) => x.trim()).filter(Boolean).join('|'))
+          .filter(Boolean),
+      };
+    });
+}
+
+/** Uygulamadaki tüm tarifler: eski 36 tarif + Türk mutfağı ağırlıklı geniş kütüphane. */
+export const TUM_TARIFLER: Tarif[] = (() => {
+  const liste = [...TARIFLER];
+  const adlar = new Set(liste.map((t) => normal(t.ad)));
+  for (const t of [corbaEt, sebzeBakliyat, kahvaltiHamurTatli].flatMap(tarifSatirlari)) {
+    if (!adlar.has(normal(t.ad))) {
+      adlar.add(normal(t.ad));
+      liste.push(t);
+    }
+  }
+  return liste;
+})();
+
+export const TARIF_KATEGORILERI = [
+  'Çorba', 'Etli yemek', 'Tavuk', 'Balık', 'Sebze yemeği', 'Zeytinyağlı', 'Bakliyat', 'Pilav', 'Makarna',
+  'Hamur işi', 'Kahvaltılık', 'Salata', 'Meze', 'Tatlı', 'İçecek', 'Dünya mutfağı', 'Konserve',
+];
+
+/** Her evde bulunduğu varsayılan, eksik sayılmayan malzemeler. */
+const TEMEL = new Set(['su', 'tuz']);
+
 export function normal(s: string): string {
   return s
     .toLocaleLowerCase('tr')
@@ -85,25 +147,52 @@ export interface Oneri {
  * Elde olan ürünlere göre tarifleri sıralar. Bitmek üzere olan (7 gün içinde)
  * ürünü en az bir tane kullanan tarifler öne çıkar.
  */
-export function tarifOner(kayitlar: Kayit[], bugun?: string, limit = 8): Oneri[] {
-  const urunler = kayitlar
+type EvUrunu = { ad: string; orijinal: string; kalan?: number };
+
+function evUrunleri(kayitlar: Kayit[], bugun?: string): EvUrunu[] {
+  return kayitlar
     .filter((k) => !k.deleted)
     .map((k) => ({ ad: normal(k.data.ad), orijinal: k.data.ad, kalan: k.data.skt ? kalanGun(k.data.skt, bugun) : undefined }))
     .filter((u) => u.kalan === undefined || u.kalan >= 0);
+}
+
+function eslestir(tarif: Tarif, urunler: EvUrunu[]): Oneri {
+  const eslesen: Oneri['eslesen'] = [];
+  const eksik: string[] = [];
+  for (const m of tarif.malzemeler) {
+    const secenek = m.split('|').map(normal);
+    if (secenek.some((x) => TEMEL.has(x))) continue;
+    const bulunan = urunler
+      .filter((u) => secenek.some((s) => kelimeIceriyor(u.ad, s)))
+      .sort((a, b) => (a.kalan ?? 9999) - (b.kalan ?? 9999))[0];
+    if (bulunan) eslesen.push({ malzeme: m.split('|')[0], urun: bulunan.orijinal, kalan: bulunan.kalan });
+    else eksik.push(m.split('|').join(' / '));
+  }
+  return { tarif, eslesen, eksik, puan: 0 };
+}
+
+/** Tüm tarifler, evdeki malzemelerle eşleşmeleriyle; isteğe göre arama ve kategori süzgeci. */
+export function tarifAra(kayitlar: Kayit[], arama = '', kategori = 'Tümü', bugun?: string): Oneri[] {
+  const urunler = evUrunleri(kayitlar, bugun);
+  const q = normal(arama);
+  return TUM_TARIFLER.filter((t) => kategori === 'Tümü' || t.kategori === kategori)
+    .filter((t) => !q || normal(t.ad).includes(q) || t.malzemeler.some((m) => normal(m).includes(q)))
+    .map((t) => {
+      const o = eslestir(t, urunler);
+      const toplam = o.eslesen.length + o.eksik.length || 1;
+      o.puan = o.eslesen.length / toplam + o.eslesen.length * 0.01;
+      return o;
+    })
+    .sort((a, b) => b.puan - a.puan || a.tarif.ad.localeCompare(b.tarif.ad, 'tr'));
+}
+
+export function tarifOner(kayitlar: Kayit[], bugun?: string, limit = 8): Oneri[] {
+  const urunler = evUrunleri(kayitlar, bugun);
   const adaylar: Oneri[] = [];
-  for (const tarif of TARIFLER) {
-    const eslesen: Oneri['eslesen'] = [];
-    const eksik: string[] = [];
-    for (const m of tarif.malzemeler) {
-      const secenek = m.split('|').map(normal);
-      const bulunan = urunler
-        .filter((u) => secenek.some((s) => kelimeIceriyor(u.ad, s)))
-        .sort((a, b) => (a.kalan ?? 9999) - (b.kalan ?? 9999))[0];
-      if (bulunan) eslesen.push({ malzeme: m.split('|')[0], urun: bulunan.orijinal, kalan: bulunan.kalan });
-      else eksik.push(m.split('|').join(' / '));
-    }
-    if (!eslesen.some((e) => e.kalan !== undefined && e.kalan <= 7)) continue;
-    adaylar.push({ tarif, eslesen, eksik, puan: 0 });
+  for (const tarif of TUM_TARIFLER) {
+    const o = eslestir(tarif, urunler);
+    if (!o.eslesen.some((e) => e.kalan !== undefined && e.kalan <= 7)) continue;
+    adaylar.push(o);
   }
   // Açgözlü seçim: aynı acil ürünü kullanan tarifler art arda dizilmesin,
   // her acil ürün için en az bir tarif öne çıksın.
@@ -135,5 +224,5 @@ function kelimeIceriyor(urun: string, aranan: string): boolean {
   const son = kelimeler[kelimeler.length - 1];
   const tamlama = kelimeler.length > 1 && son.length >= 4 && /(s[ıiuü]|y[ıiuü]|[ıiuü])$/.test(son);
   const bakilan = tamlama ? [son] : kelimeler;
-  return bakilan.some((k) => k === aranan || (k.startsWith(aranan) && k.length - aranan.length <= 3));
+  return bakilan.some((k) => k === aranan || (aranan.length >= 3 && k.startsWith(aranan) && k.length - aranan.length <= 3));
 }

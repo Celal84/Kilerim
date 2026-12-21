@@ -1,5 +1,11 @@
 # Değişiklikler
 
+## Plan – 21.12.2026 (yayınlanmadı)
+- Tarif kütüphanesi 36'dan 307 tarife çıktı (Türk mutfağı ağırlıklı: çorbalar, etli yemekler, zeytinyağlılar, bakliyat, pilavlar, hamur işleri, kahvaltılıklar, mezeler, tatlılar…).
+- Tarifler sayfasında tüm tarifler: arama (tarif ya da malzeme), 17 kategori, evde malzemesi en çok olan önce, "Daha fazla göster".
+- Yeni uygulama simgesi: filizli kavanoz ve durum renkleri (kırmızı, sarı, yeşil); başlıkta da logo.
+- Sanal dolap belirginleşti: buzdolabı kasası, kapı kolu, tavan ışığı, kalın cam raflar, raf etiketleri.
+
 ## 1.3.0 – 20.12.2026
 - Yiyecek & Malzeme Kütüphanesi: 91 hazır ürün; dokununca ad, kategori, yer, birim ve tahmini tarih hazır gelir.
 - Miktar artık sayı + birim (adet, kg, g, lt, ml, bağ, paket, kavanoz, şişe, kutu). Birim kendiliğinden seçilir: sıvılar lt, yumurta adet, sebze kg, maydanoz bağ…

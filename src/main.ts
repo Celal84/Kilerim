@@ -16,7 +16,7 @@ import {
   type Urun,
   type Veri,
 } from './store';
-import { normal, tarifOner, tarifSimge } from './recipes';
+import { normal, tarifAra, tarifOner, tarifSimge, TARIF_KATEGORILERI, TUM_TARIFLER, type Oneri } from './recipes';
 import { BIRIMLER, KATALOG, birimOner, gorselYolu, katalogBul, miktarCoz, omurMetni, type KatalogUrun } from './katalog';
 import { temaUygula, temaOku, temaYaz, TEMALAR, type Tema } from './tema';
 import {
@@ -47,6 +47,9 @@ import {
 let veri: Veri = yukle();
 let sekme: 'dolap' | 'kutuphane' | 'tarif' | 'ayarlar' = 'dolap';
 let kutAra = '';
+let tarifArama = '';
+let tarifKat = 'Tümü';
+let tarifSayisi = 30;
 let kutKategori = 'Tümü';
 let yerFiltre = 'Tümü';
 let grupFiltre: Grup | null = null;
@@ -191,7 +194,7 @@ function ciz() {
   const kaydirma = window.scrollY;
   app.innerHTML = `
     <header class="ust">
-      <div class="marka"><h1>Kilerim</h1><small>v${SURUM}</small></div>
+      <div class="marka"><img class="marka-logo" src="./favicon.png" alt=""><h1>Kilerim</h1><small>v${SURUM}</small></div>
       <span class="esit-nokta ${syncDurum}"></span>
       <button class="guncelle ${yeniSurum ? 'var' : ''}" data-eylem="guncelle">${yeniSurum ? `Güncelle (v${kac(yeniSurum.surum)})` : 'Güncelle'}</button>
     </header>
@@ -361,10 +364,10 @@ function rafHtml(): string {
   const kategoriler = [...new Set(liste.map((r) => r.data.kategori))].sort(
     (a, b) => (sira.indexOf(a) + 1 || 999) - (sira.indexOf(b) + 1 || 999),
   );
-  return `<div class="dolap-ic">${kategoriler
+  return `<div class="dolap"><div class="dolap-ust"><b>Sanal dolabım</b><span><i></i></span></div><div class="dolap-ic">${kategoriler
     .map(
       (k) => `<section class="raf">
-        <h3><span>${kategoriSimge(k)}</span>${kac(k)}</h3>
+        <h3><span>${kategoriSimge(k)}</span>${kac(k)}<small>${liste.filter((r) => r.data.kategori === k).length}</small></h3>
         <div class="raf-urunler">${liste
           .filter((r) => r.data.kategori === k)
           .map((r) => {
@@ -379,46 +382,63 @@ function rafHtml(): string {
           .join('')}</div>
       </section>`,
     )
-    .join('')}</div>`;
+    .join('')}</div></div>`;
+}
+
+function tarifKartHtml(o: Oneri): string {
+  return `<div class="tarif"><div class="tarif-ust">
+    <span class="tarif-simge" aria-hidden="true">${tarifSimge(o.tarif.ad)}</span><div class="tarif-govde">
+    <h3>${kac(o.tarif.ad)}<small>⏱ ${kac(o.tarif.sure)}</small></h3>
+    ${o.tarif.kategori ? `<div class="tarif-kat">${kac(o.tarif.kategori)}</div>` : ''}
+    <div class="etiketler">
+      ${o.eslesen
+        .map(
+          (e) =>
+            `<span class="etiket ${e.kalan !== undefined && e.kalan <= 7 ? 'acil' : ''}">${kac(e.urun)}${
+              e.kalan !== undefined && e.kalan <= 7 ? ` · ${e.kalan === 0 ? 'bugün' : e.kalan + ' gün'}` : ''
+            }</span>`,
+        )
+        .join('')}
+      ${o.eksik.map((m) => `<span class="etiket eksik">${kac(m)}</span>`).join('')}
+    </div>
+    </div></div>
+    <details><summary>Nasıl yapılır?</summary><p>${kac(o.tarif.adimlar)}</p></details>
+  </div>`;
+}
+
+function tumTariflerHtml(): string {
+  const liste = tarifAra(veri.records, tarifArama, tarifKat);
+  if (!liste.length) return `<div class="bos"><p>"${kac(tarifArama)}" için tarif bulunamadı.</p></div>`;
+  return (
+    liste.slice(0, tarifSayisi).map(tarifKartHtml).join('') +
+    (liste.length > tarifSayisi
+      ? `<button class="dugme genis" data-eylem="tarif-daha">Daha fazla göster (${liste.length - tarifSayisi} tarif daha)</button>`
+      : '')
+  );
 }
 
 function tarifHtml(): string {
-  const oneriler = tarifOner(veri.records);
+  const oneriler = tarifOner(veri.records, undefined, 6);
   const acilSayisi = aktifler().filter((r) => grup(r.data.skt) === 'yaklasan').length;
-  let govde: string;
-  if (oneriler.length === 0) {
-    govde = `<div class="bos"><div class="simge">🍲</div><h2>Şimdilik öneri yok</h2>
-      <p>${
+  const oneriHtml = oneriler.length
+    ? oneriler.map(tarifKartHtml).join('')
+    : `<p class="aciklama">${
         acilSayisi
           ? 'Bitmek üzere olan ürünlerin tariflerdeki malzemelerle eşleşmedi. Ürün adlarını sade yazmak (ör. "domates", "yoğurt") eşleşmeyi kolaylaştırır.'
           : 'Son kullanma tarihine 7 gün ya da daha az kalan ürün olduğunda, onları değerlendirebileceğin tarifler burada çıkar.'
-      }</p></div>`;
-  } else {
-    govde = oneriler
-      .map(
-        (o) => `<div class="tarif"><div class="tarif-ust">
-        <span class="tarif-simge" aria-hidden="true">${tarifSimge(o.tarif.ad)}</span><div class="tarif-govde">
-        <h3>${kac(o.tarif.ad)}<small>⏱ ${kac(o.tarif.sure)}</small></h3>
-        <div class="etiketler">
-          ${o.eslesen
-            .map(
-              (e) =>
-                `<span class="etiket ${e.kalan !== undefined && e.kalan <= 7 ? 'acil' : ''}">${kac(e.urun)}${
-                  e.kalan !== undefined && e.kalan <= 7 ? ` · ${e.kalan === 0 ? 'bugün' : e.kalan + ' gün'}` : ''
-                }</span>`,
-            )
-            .join('')}
-          ${o.eksik.map((m) => `<span class="etiket eksik">${kac(m)}</span>`).join('')}
-        </div>
-        </div></div>
-        <details><summary>Nasıl yapılır?</summary><p>${kac(o.tarif.adimlar)}</p></details>
-      </div>`,
-      )
-      .join('');
-  }
+      }</p>`;
   return `<h2 class="baslik">Ne pişirsem?</h2>
-    <div class="aciklama-kart"><p>Tarihi yaklaşan malzemelerini değerlendirebileceğin basit tarifler.</p>
-      <div class="lejant"><span class="etiket acil">Acil (yaklaşan)</span><span class="etiket">Evde var</span><span class="etiket eksik">Eksik</span></div></div>${govde}`;
+    <div class="aciklama-kart"><p>${TUM_TARIFLER.length} tarif, Türk mutfağı ağırlıklı. Evindeki malzemeler renkli gösterilir.</p>
+      <div class="lejant"><span class="etiket acil">Acil (yaklaşan)</span><span class="etiket">Evde var</span><span class="etiket eksik">Eksik</span></div></div>
+    <h3 class="bolum-baslik">⏳ Bitmek üzere olanlarla</h3>
+    ${oneriHtml}
+    <h3 class="bolum-baslik">📖 Tüm tarifler</h3>
+    <div class="ara">${IKON.ara}<input type="search" placeholder="Tarif ya da malzeme ara (ör. karnıyarık, ıspanak)" value="${kac(tarifArama)}" data-tarif-ara></div>
+    <div class="yerler">${['Tümü', ...TARIF_KATEGORILERI]
+      .map((k) => `<button class="cip ${tarifKat === k ? 'secili' : ''}" data-tarif-kat="${kac(k)}">${kac(k)}</button>`)
+      .join('')}</div>
+    <p class="ipucu" style="margin:0 2px 10px">Evde malzemesi en çok olan tarifler önce.</p>
+    <div class="tum-tarifler">${tumTariflerHtml()}</div>`;
 }
 
 function ayarlarHtml(): string {
@@ -502,6 +522,17 @@ function baglaOlaylar() {
       app.querySelector('.kut-liste')!.innerHTML = kutListeHtml();
       kutKartBagla();
     };
+  const tarifAraGirdi = app.querySelector<HTMLInputElement>('[data-tarif-ara]');
+  if (tarifAraGirdi)
+    tarifAraGirdi.oninput = () => {
+      tarifArama = tarifAraGirdi.value;
+      tarifSayisi = 30;
+      app.querySelector('.tum-tarifler')!.innerHTML = tumTariflerHtml();
+      tarifDahaBagla();
+    };
+  app.querySelectorAll<HTMLButtonElement>('[data-tarif-kat]').forEach(
+    (b) => (b.onclick = () => ((tarifKat = b.dataset.tarifKat!), (tarifSayisi = 30), ciz())),
+  );
   app.querySelectorAll<HTMLButtonElement>('[data-kut-kat]').forEach(
     (b) => (b.onclick = () => ((kutKategori = b.dataset.kutKat!), ciz())),
   );
@@ -572,6 +603,16 @@ function baglaOlaylar() {
   app.querySelectorAll<HTMLButtonElement>('[data-eylem]').forEach((b) => (b.onclick = () => eylem(b.dataset.eylem!)));
 }
 
+function tarifDahaBagla() {
+  const b = app.querySelector<HTMLButtonElement>('[data-eylem="tarif-daha"]');
+  if (b)
+    b.onclick = () => {
+      tarifSayisi += 30;
+      app.querySelector('.tum-tarifler')!.innerHTML = tumTariflerHtml();
+      tarifDahaBagla();
+    };
+}
+
 function kutKartBagla() {
   app.querySelectorAll<HTMLButtonElement>('[data-katalog]').forEach(
     (b) => (b.onclick = () => formAc(null, KATALOG.find((k) => k.ad === b.dataset.katalog))),
@@ -584,6 +625,10 @@ async function eylem(ad: string) {
   switch (ad) {
     case 'ekle':
       return formAc(null);
+    case 'tarif-daha':
+      tarifSayisi += 30;
+      app.querySelector('.tum-tarifler')!.innerHTML = tumTariflerHtml();
+      return tarifDahaBagla();
     case 'guncelle':
       if (yeniSurum) return guncelle(yeniSurum);
       toast('Kontrol ediliyor…', undefined, 1500);

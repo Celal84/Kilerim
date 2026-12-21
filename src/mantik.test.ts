@@ -205,3 +205,26 @@ describe('kütüphane ve birimler', async () => {
     for (const k of KATALOG) if (k.gorsel) expect(fs.existsSync(`public/urunler/${k.gorsel}.png`), k.gorsel).toBe(true);
   });
 });
+
+describe('geniş tarif kütüphanesi', async () => {
+  const { TUM_TARIFLER, TARIF_KATEGORILERI, tarifAra } = await import('./recipes');
+  it('yüzlerce tarif, hepsi eksiksiz ve kategorili', () => {
+    expect(TUM_TARIFLER.length).toBeGreaterThanOrEqual(300);
+    for (const t of TUM_TARIFLER) {
+      expect(t.ad && t.sure && t.adimlar && t.malzemeler.length, t.ad).toBeTruthy();
+      expect(TARIF_KATEGORILERI, t.ad).toContain(t.kategori);
+    }
+    expect(new Set(TUM_TARIFLER.map((t) => t.ad)).size).toBe(TUM_TARIFLER.length);
+  });
+  it('arama ad ve malzemeye göre bulur, evde olan önce gelir', () => {
+    const z = new Date().toISOString();
+    expect(tarifAra([], 'karnıyarık').map((o) => o.tarif.ad)).toEqual(['Karnıyarık']);
+    const r = tarifAra([kayit('1', 'Kırmızı mercimek', z), kayit('2', 'Soğan', z)], '', 'Çorba');
+    expect(r[0].eslesen.length).toBeGreaterThan(0);
+  });
+  it('"su" ve "tuz" eksik sayılmaz, kısa malzeme adı uzun ürüne karışmaz', () => {
+    const ayran = tarifAra([kayit('1', 'Sucuk', new Date().toISOString())], 'ayran')[0];
+    expect(ayran.eksik).toEqual(['yoğurt']);
+    expect(ayran.eslesen).toEqual([]);
+  });
+});
