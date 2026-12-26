@@ -23,6 +23,14 @@ export interface Ayarlar {
   /** Kullanıcının kendi yazdığı kategoriler (hazır listeye ek). */
   kategoriler: string[];
   barkodlar: Record<string, { ad: string; kategori?: string }>;
+  /** Yer ve kategorilerin tek tek ekleme/kaldırma zamanı (birleştirmede hiçbiri kaybolmasın diye). */
+  yerZaman?: Record<string, Damga>;
+  kategoriZaman?: Record<string, Damga>;
+}
+
+export interface Damga {
+  z: string; // ISO
+  sil?: boolean;
 }
 
 export interface Veri {
@@ -106,12 +114,12 @@ export function uuid(): string {
   });
 }
 
+let geciciKimlik = '';
+
 export function cihazId(): string {
-  let id = localStorage.getItem(CIHAZ);
-  if (!id) {
-    id = uuid();
-    localStorage.setItem(CIHAZ, id);
-  }
+  const id = localStorage.getItem(CIHAZ) || geciciKimlik || uuid();
+  geciciKimlik = id;
+  if (localStorage.getItem(CIHAZ) !== id) yazabilirse(CIHAZ, id);
   return id;
 }
 
@@ -126,39 +134,160 @@ export function bosVeri(): Veri {
   };
 }
 
-export function yukle(): Veri {
+/** Son açılıştaki sağlam liste (ana kayıt bozulursa buna dönülür). */
+const YEDEK = 'kilerim.veri.yedek';
+/** Okunamayan kayıt silinmez, buraya ayrılır. */
+const BOZUK = 'kilerim.veri.bozuk';
+
+export type YuklemeDurumu = 'tamam' | 'bos' | 'kurtarildi' | 'bozuk';
+let durum: YuklemeDurumu = 'bos';
+
+export function yuklemeDurumu(): YuklemeDurumu {
+  return durum;
+}
+
+export function bozukVeri(): string | null {
+  return localStorage.getItem(BOZUK);
+}
+
+/** Kayıt metnini çözer; Kilerim listesi değilse null. */
+export function coz(ham: string | null | undefined): Veri | null {
+  if (!ham) return null;
   try {
-    const ham = localStorage.getItem(ANAHTAR);
-    if (!ham) return bosVeri();
-    return duzelt(JSON.parse(ham));
+    const j = JSON.parse(ham);
+    return j && typeof j === 'object' && Array.isArray(j.records) ? duzelt(j) : null;
   } catch {
-    return bosVeri();
+    return null;
   }
 }
 
-/** Eksik alanları tamamlar (eski ya da yarım gelen veriler için). */
+function yazabilirse(anahtar: string, deger: string): void {
+  try {
+    localStorage.setItem(anahtar, deger);
+  } catch {
+    /* yer yok: ana kayıt daha önemli */
+  }
+}
+
+export function yukle(): Veri {
+  const ham = localStorage.getItem(ANAHTAR);
+  const v = coz(ham);
+  if (ham && v) {
+    durum = 'tamam';
+    yazabilirse(YEDEK, ham);
+    return v;
+  }
+  if (ham) yazabilirse(BOZUK, ham);
+  const y = coz(localStorage.getItem(YEDEK));
+  durum = y ? 'kurtarildi' : ham ? 'bozuk' : 'bos';
+  return y ?? bosVeri();
+}
+
+const metin = (x: unknown): string | undefined => (typeof x === 'string' && x.trim() ? x : typeof x === 'number' ? String(x) : undefined);
+const metinler = (x: unknown): string[] => (Array.isArray(x) ? [...new Set(x.filter((k): k is string => typeof k === 'string' && !!k.trim()))] : []);
+
+function gercekTarih(x: unknown): string | undefined {
+  if (typeof x !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(x)) return undefined;
+  const t = new Date(`${x}T00:00:00Z`);
+  return !isNaN(t.getTime()) && t.toISOString().startsWith(x) ? x : undefined;
+}
+
+/** Tek bir kaydı denetler: adı olmayan (Kilerim'e ait olmayan) kayıt alınmaz, eksik alanlar tamamlanır. */
+function kayitDuzelt(r: unknown): Kayit | null {
+  const k = r as Kayit;
+  if (!k || typeof k !== 'object' || typeof k.id !== 'string' || !k.id || !k.data || typeof k.data !== 'object') return null;
+  const ad = metin(k.data.ad);
+  if (!ad) return null;
+  const zaman = metin(k.updatedAt) ?? new Date(0).toISOString();
+  return {
+    ...k,
+    updatedAt: zaman,
+    deleted: k.deleted === true,
+    data: {
+      ...k.data,
+      ad,
+      kategori: metin(k.data.kategori) ?? 'Diğer',
+      yer: metin(k.data.yer) ?? 'Kiler',
+      miktar: metin(k.data.miktar),
+      skt: gercekTarih(k.data.skt),
+      barkod: metin(k.data.barkod),
+      not: metin(k.data.not),
+      eklenme: metin(k.data.eklenme) ?? zaman,
+    },
+  };
+}
+
+function damgalar(x: unknown): Record<string, Damga> {
+  if (!x || typeof x !== 'object' || Array.isArray(x)) return {};
+  return Object.fromEntries(
+    Object.entries(x as Record<string, Damga>)
+      .filter(([, d]) => d && typeof d.z === 'string')
+      .map(([ad, d]) => [ad, d.sil ? { z: d.z, sil: true } : { z: d.z }]),
+  );
+}
+
+function barkodDuzelt(x: unknown): Ayarlar['barkodlar'] {
+  if (!x || typeof x !== 'object' || Array.isArray(x)) return {};
+  return Object.fromEntries(Object.entries(x as Ayarlar['barkodlar']).filter(([, b]) => b && typeof b.ad === 'string' && b.ad));
+}
+
+/** Eksik alanları tamamlar, bozuk kayıtları ayıklar (eski, yarım ya da başka yerden gelen veriler için). */
 export function duzelt(v: Partial<Veri> | null | undefined): Veri {
   const b = bosVeri();
   if (!v || typeof v !== 'object') return b;
   const ayar = v.settings?.data;
+  const yerler = metinler(ayar?.yerler);
   return {
     ...b,
-    updatedAt: v.updatedAt ?? b.updatedAt,
-    updatedBy: v.updatedBy ?? '',
-    records: Array.isArray(v.records) ? v.records.filter((r) => r && r.id && r.data) : [],
+    updatedAt: metin(v.updatedAt) ?? b.updatedAt,
+    updatedBy: metin(v.updatedBy) ?? '',
+    records: Array.isArray(v.records) ? v.records.map(kayitDuzelt).filter((r): r is Kayit => !!r) : [],
     settings: {
-      updatedAt: v.settings?.updatedAt ?? b.settings.updatedAt,
+      updatedAt: metin(v.settings?.updatedAt) ?? b.settings.updatedAt,
       data: {
-        yerler: Array.isArray(ayar?.yerler) && ayar!.yerler.length ? ayar!.yerler : b.settings.data.yerler,
-        kategoriler: Array.isArray(ayar?.kategoriler) ? ayar!.kategoriler.filter((k) => typeof k === 'string') : [],
-        barkodlar: ayar?.barkodlar && typeof ayar.barkodlar === 'object' ? ayar.barkodlar : {},
+        yerler: yerler.length ? yerler : b.settings.data.yerler,
+        kategoriler: metinler(ayar?.kategoriler),
+        barkodlar: barkodDuzelt(ayar?.barkodlar),
+        yerZaman: damgalar(ayar?.yerZaman),
+        kategoriZaman: damgalar(ayar?.kategoriZaman),
       },
     },
   };
 }
 
-export function kaydet(v: Veri): void {
-  localStorage.setItem(ANAHTAR, JSON.stringify(v));
+/** Listeyi telefona yazar. Yer kalmadıysa false döner. */
+export function kaydet(v: Veri): boolean {
+  const ham = JSON.stringify(v);
+  try {
+    localStorage.setItem(ANAHTAR, ham);
+    return true;
+  } catch {
+    try {
+      // Ana kayda yer açmak için eski kopyayı bırak
+      localStorage.removeItem(YEDEK);
+      localStorage.setItem(ANAHTAR, ham);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+}
+
+type ListeAdi = 'yerler' | 'kategoriler';
+const zamanAlani = (l: ListeAdi) => (l === 'yerler' ? 'yerZaman' : 'kategoriZaman');
+
+export function listeyeEkle(v: Veri, l: ListeAdi, ad: string): void {
+  const z = simdi();
+  if (!v.settings.data[l].includes(ad)) v.settings.data[l].push(ad);
+  (v.settings.data[zamanAlani(l)] ??= {})[ad] = { z };
+  v.settings.updatedAt = z;
+}
+
+export function listedenSil(v: Veri, l: ListeAdi, ad: string): void {
+  const z = simdi();
+  v.settings.data[l] = v.settings.data[l].filter((x) => x !== ad);
+  (v.settings.data[zamanAlani(l)] ??= {})[ad] = { z, sil: true };
+  v.settings.updatedAt = z;
 }
 
 export function simdi(): string {
@@ -175,15 +304,45 @@ export function birlestir(a: Veri, b: Veri): Veri {
   const sinir = new Date(Date.now() - 90 * 86400000).toISOString();
   const records = [...harita.values()].filter((r) => !(r.deleted && r.updatedAt < sinir));
   records.sort((x, y) => x.id.localeCompare(y.id));
-  const settings = a.settings.updatedAt >= b.settings.updatedAt ? a.settings : b.settings;
-  // Barkod adları iki taraftan da korunur
-  const barkodlar = { ...(a.settings === settings ? b : a).settings.data.barkodlar, ...settings.data.barkodlar };
   return {
     ...a,
     updatedAt: a.updatedAt > b.updatedAt ? a.updatedAt : b.updatedAt,
     updatedBy: a.updatedAt > b.updatedAt ? a.updatedBy : b.updatedBy,
     records,
-    settings: { updatedAt: settings.updatedAt, data: { ...settings.data, barkodlar } },
+    settings: ayarBirlestir(a.settings, b.settings),
+  };
+}
+
+function listeBirlestir(yeni: Ayarlar, eski: Ayarlar, l: ListeAdi): { liste: string[]; zaman: Record<string, Damga> } {
+  const yz = yeni[zamanAlani(l)] ?? {};
+  const ez = eski[zamanAlani(l)] ?? {};
+  const zaman: Record<string, Damga> = {};
+  for (const ad of [...new Set([...Object.keys(yz), ...Object.keys(ez)])].sort()) {
+    const y = yz[ad];
+    const e = ez[ad];
+    zaman[ad] = !e || (y && y.z >= e.z) ? y : e;
+  }
+  return { liste: [...new Set([...yeni[l], ...eski[l]])].filter((ad) => !zaman[ad]?.sil), zaman };
+}
+
+/** Yer ve kategoriler tek tek birleşir: bir cihazda eklenen, ötekinin ayarı daha yeni diye kaybolmaz. */
+function ayarBirlestir(a: Veri['settings'], b: Veri['settings']): Veri['settings'] {
+  const [yeni, eski] = a.updatedAt >= b.updatedAt ? [a, b] : [b, a];
+  const birlesik = { ...eski.data.barkodlar, ...yeni.data.barkodlar };
+  const barkodlar = Object.fromEntries(Object.entries(birlesik).sort(([x], [y]) => (x < y ? -1 : 1)));
+  // Ayarlarına hiç dokunulmamış cihazın varsayılan listesi, kaldırılmış yerleri geri getirmesin
+  const dokunulmamis = Date.parse(eski.updatedAt) === 0 && !Object.keys(eski.data.yerZaman ?? {}).length;
+  const y = listeBirlestir(yeni.data, dokunulmamis ? { ...eski.data, yerler: [] } : eski.data, 'yerler');
+  const k = listeBirlestir(yeni.data, eski.data, 'kategoriler');
+  return {
+    updatedAt: yeni.updatedAt,
+    data: {
+      yerler: y.liste.length ? y.liste : yeni.data.yerler,
+      kategoriler: k.liste,
+      barkodlar,
+      yerZaman: y.zaman,
+      kategoriZaman: k.zaman,
+    },
   };
 }
 

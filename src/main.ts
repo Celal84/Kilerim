@@ -2,13 +2,19 @@ import './style.css';
 import { bugunStr, grup, gunEkle, kalanGun, kalanMetin, tarihGoster, type Grup } from './dates';
 import {
   KATEGORILER,
+  ayniIcerik,
   birlestir,
   TAHMINI_OMUR,
   cihazId,
   duzelt,
   kategoriSimge,
   yerSimge,
+  bozukVeri,
+  coz,
   kaydet,
+  listedenSil,
+  listeyeEkle,
+  yuklemeDurumu,
   simdi,
   uuid,
   yukle,
@@ -23,12 +29,17 @@ import {
   SyncHatasi,
   baglantiTest,
   esitle,
-  gistIdTemizle,
+  gistIdKaydet,
+  paylasimiKapat,
+  sonEsitlemeYaz,
   syncAyarOku,
-  syncAyarYaz,
+  syncParcalari,
+  tokenHazirla,
+  tokenKaydet,
   tokenMaske,
   type SyncDurum,
 } from './sync';
+import { dosyaPaylas, kopyaOku, kopyaYaz, yerelDepoVar } from './yerel';
 import { SURUM, guncelle, servisIsciKaydet, yeniSurumVarMi, yerelMi, type YeniSurum } from './update';
 import {
   barkodTara,
@@ -57,6 +68,11 @@ let syncMesaj = '';
 let yeniSurum: YeniSurum | null = null;
 let syncZamanlayici: ReturnType<typeof setTimeout> | undefined;
 let syncCalisiyor = false;
+let syncTekrar = false;
+/** Telefondaki kopya okunmadan üstüne yazılmasın. */
+let kopyaHazir = false;
+let kopyaZamanlayici: ReturnType<typeof setTimeout> | undefined;
+let cizilenGun = '';
 
 const app = document.getElementById('app')!;
 
@@ -97,15 +113,38 @@ function sirala(a: Kayit, b: Kayit): number {
 }
 
 // ---------- Kayıt değişiklikleri ----------
-function degisti() {
-  veri.updatedAt = simdi();
-  veri.updatedBy = cihazId();
-  kaydet(veri);
-  esitlemeyiPlanla(5000);
-  ciz();
+const YER_YOK = 'Kaydedilemedi: telefonda yer kalmamış olabilir. Biraz yer açıp tekrar dene';
+
+/** Listeyi telefona yazar; kısa süre sonra ikinci kopyayı da yeniler. */
+function sakla(): boolean {
+  const tamam = kaydet(veri);
+  if (kopyaHazir) {
+    clearTimeout(kopyaZamanlayici);
+    kopyaZamanlayici = setTimeout(kopyala, 1000);
+  }
+  return tamam;
 }
 
-function urunKaydet(id: string | null, u: Urun) {
+function kopyala() {
+  clearTimeout(kopyaZamanlayici);
+  kopyaZamanlayici = undefined;
+  if (kopyaHazir) void kopyaYaz(veri, syncParcalari().gistId || undefined);
+}
+
+function degisti(): boolean {
+  veri.updatedAt = simdi();
+  veri.updatedBy = cihazId();
+  const tamam = sakla();
+  if (!tamam) toast(YER_YOK, undefined, 6000);
+  esitlemeyiPlanla(5000);
+  ciz();
+  return tamam;
+}
+
+/** Yazılamazsa değişikliği geri alır ve false döner (form açık kalır). */
+function urunKaydet(id: string | null, u: Urun, hazirlik: () => void): boolean {
+  const once = JSON.stringify(veri);
+  hazirlik();
   const zaman = simdi();
   if (id) {
     const k = veri.records.find((r) => r.id === id);
@@ -120,7 +159,10 @@ function urunKaydet(id: string | null, u: Urun) {
     veri.settings.data.barkodlar[u.barkod] = { ad: u.ad, kategori: u.kategori };
     veri.settings.updatedAt = zaman;
   }
-  degisti();
+  if (degisti()) return true;
+  veri = coz(once) ?? veri;
+  ciz();
+  return false;
 }
 
 function urunSil(id: string, mesaj: string) {
@@ -145,23 +187,34 @@ function esitlemeyiPlanla(ms: number) {
   syncDurum = 'bekliyor';
   noktaGuncelle();
   clearTimeout(syncZamanlayici);
-  syncZamanlayici = setTimeout(() => simdiEsitle(), ms);
+  syncZamanlayici = setTimeout(() => {
+    syncZamanlayici = undefined;
+    simdiEsitle();
+  }, ms);
 }
 
 async function simdiEsitle(elle = false): Promise<void> {
   const a = syncAyarOku();
   if (!a) return;
-  if (syncCalisiyor) return;
+  if (syncCalisiyor) {
+    syncTekrar = true;
+    return;
+  }
   syncCalisiyor = true;
   syncDurum = 'bekliyor';
   noktaGuncelle();
   try {
     const once = JSON.stringify(veri.records);
-    veri = await esitle(a, veri);
-    kaydet(veri);
-    a.sonEsitleme = simdi();
-    syncAyarYaz(a);
-    syncDurum = 'esit';
+    const gelen = await esitle(a, veri);
+    // Bu sırada paylaşım kapatıldı ya da değiştirildiyse sonucu kullanma
+    const guncel = syncAyarOku();
+    if (!guncel || guncel.gistId !== a.gistId || guncel.token !== a.token) return;
+    // İstek sürerken eklenen ya da değişen ürünler korunur
+    veri = birlestir(veri, gelen);
+    if (!ayniIcerik(veri, gelen)) syncTekrar = true;
+    if (!sakla()) toast(YER_YOK, undefined, 6000);
+    sonEsitlemeYaz(simdi());
+    syncDurum = syncTekrar || syncZamanlayici ? 'bekliyor' : 'esit';
     syncMesaj = '';
     if (elle) toast('Eşitlendi');
     if (once !== JSON.stringify(veri.records) || sekme === 'ayarlar') ciz();
@@ -175,6 +228,10 @@ async function simdiEsitle(elle = false): Promise<void> {
     if (syncMesaj === 'Çevrimdışı' || syncMesaj.startsWith('GitHub limiti')) esitlemeyiPlanla(60000);
   } finally {
     syncCalisiyor = false;
+    if (syncTekrar) {
+      syncTekrar = false;
+      esitlemeyiPlanla(5000);
+    }
   }
 }
 
@@ -189,6 +246,56 @@ function noktaGuncelle() {
 // ---------- Çizim ----------
 function ciz() {
   const kaydirma = window.scrollY;
+  const geriKoy = yazilaniSakla();
+  try {
+    cizSayfa();
+  } catch (e) {
+    console.error(e);
+    return hataEkrani();
+  }
+  geriKoy();
+  cizilenGun = bugunStr();
+  window.scrollTo(0, kaydirma);
+}
+
+const TASLAKLAR = ['gist', 'token', 'yeni-yer', 'ara', 'kut-ara'];
+
+/** Ekran yenilenirken kutuya yazılmış ama kaydedilmemiş metin ve imleç kaybolmasın. */
+function yazilaniSakla(): () => void {
+  const eskiler = TASLAKLAR.flatMap((ad) => {
+    const g = app.querySelector<HTMLInputElement>(`[data-${ad}]`);
+    if (!g) return [];
+    return [{ ad, deger: g.value !== g.defaultValue ? g.value : null, odak: document.activeElement === g, bas: g.selectionStart, son: g.selectionEnd }];
+  });
+  return () => {
+    for (const e of eskiler) {
+      const g = app.querySelector<HTMLInputElement>(`[data-${e.ad}]`);
+      if (!g) continue;
+      if (e.deger !== null) g.value = e.deger;
+      if (e.odak) {
+        g.focus({ preventScroll: true });
+        g.setSelectionRange(e.bas, e.son);
+      }
+    }
+  };
+}
+
+/** Kaydedilen kutu, yenilenen ekranda kayıtlı değeri göstersin. */
+function kutuyuBirak(ad: string) {
+  const g = app.querySelector<HTMLInputElement>(`[data-${ad}]`);
+  if (g) g.value = g.defaultValue;
+}
+
+/** Çizim hata verirse boş ekran yerine: liste dosya olarak alınabilsin. */
+function hataEkrani() {
+  app.innerHTML = `<main><div class="bos kart-bos"><div class="simge">🫙</div><h2>Ekran açılamadı</h2>
+    <p>Listen telefonda duruyor. Önce dosya olarak kaydet, sonra yeniden dene.</p>
+    <div class="satir" style="justify-content:center"><button class="dugme ana" data-h="kaydet">Listeyi dosyaya kaydet</button><button class="dugme" data-h="dene">Yeniden dene</button></div></div></main>`;
+  app.querySelector<HTMLButtonElement>('[data-h="kaydet"]')!.onclick = () => dosyaVer(`Kilerim_yedek_${bugunStr()}.json`, JSON.stringify(veri, null, 1));
+  app.querySelector<HTMLButtonElement>('[data-h="dene"]')!.onclick = () => location.reload();
+}
+
+function cizSayfa() {
   app.innerHTML = `
     <header class="ust">
       <div class="marka"><h1>Kilerim</h1><small>v${SURUM}</small></div>
@@ -205,7 +312,6 @@ function ciz() {
     </nav>`;
   noktaGuncelle();
   baglaOlaylar();
-  window.scrollTo(0, kaydirma);
 }
 
 const GRUP_BILGI: Record<Grup, { baslik: string; kisa: string; simge: string }> = {
@@ -273,8 +379,12 @@ function kutListeHtml(): string {
 function dolapHtml(): string {
   const hepsi = aktifler();
   if (hepsi.length === 0) {
+    if (yuklemeDurumu() === 'bozuk')
+      return `<div class="bos kart-bos"><div class="simge">⚠️</div><h2>Kayıtlı listen okunamadı</h2>
+        <p>Kayıt bozulmuş ve sağlam kopyası yok. Yedeğin varsa Ayarlar'dan yükleyebilirsin; paylaşım açıksa liste eşitlemeyle geri gelir.</p>
+        <button class="dugme" data-eylem="bozuk-kaydet">Bozuk kaydı dosyaya al</button></div>`;
     return `<div class="bos kart-bos"><div class="simge">🫙</div><h2>Dolabın boş</h2>
-      <p>Sağ alttaki <b>+</b> ile ilk ürününü ekle. Barkodu okutabilir, son kullanma tarihini kameraya gösterebilirsin.</p></div>`;
+      <p>Alttaki <b>+</b> ile ilk ürününü ekle. Barkodu okutabilir, son kullanma tarihini kameraya gösterebilirsin.</p></div>`;
   }
   const say = (g: Grup) => hepsi.filter((r) => grup(r.data.skt) === g).length;
   const yerSayisi = (y: string) => hepsi.filter((r) => r.data.yer === y).length;
@@ -431,6 +541,7 @@ function ayarlarHtml(): string {
         ? `⚠ ${syncMesaj}`
         : '⏳ Bekliyor';
   const son = a?.sonEsitleme ? new Date(a.sonEsitleme).toLocaleString('tr-TR') : '—';
+  const p = syncParcalari();
   return `
     <h2 class="baslik">Ayarlar</h2>
     <div class="bolum">
@@ -448,18 +559,26 @@ function ayarlarHtml(): string {
         <li><a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener">Yeni token</a> oluştur: yalnızca <b>Gists: Read and write</b> izni.</li>
         <li>Gist adresini ya da ID'sini ve token'ı aşağıya gir. Evdeki diğer telefonlara da aynı ikisini gir.</li>
       </ol>
-      <label class="alan">Gist ID ya da adresi</label>
-      <input class="girdi" data-gist placeholder="ör. 4f1c9a…" value="${kac(a?.gistId ?? '')}" autocapitalize="off" autocorrect="off" spellcheck="false">
-      <label class="alan">Token ${a ? `<span style="font-weight:400">(kayıtlı: ${tokenMaske(a.token)})</span>` : ''}</label>
-      <input class="girdi" data-token type="password" placeholder="${a ? 'Değiştirmek için yeni token gir' : 'github_pat_…'}" autocapitalize="off" autocorrect="off" spellcheck="false">
+      <label class="alan">1. Gist ID ya da adresi ${p.gistId ? '<span class="kayitli">✓ kayıtlı</span>' : ''}</label>
+      <div class="kaydet-satir">
+        <input class="girdi" data-gist aria-label="Gist ID ya da adresi" placeholder="ör. 4f1c9a…" value="${kac(p.gistId)}" autocapitalize="off" autocorrect="off" spellcheck="false">
+        <button class="dugme" data-eylem="yapistir-gist" aria-label="Gist adresini panodan yapıştır">📋</button>
+        <button class="dugme ana" data-eylem="gist-kaydet">Kaydet</button>
+      </div>
+      <label class="alan">2. Token ${p.token ? `<span class="kayitli">✓ kayıtlı: ${tokenMaske(p.token)}</span>` : ''}</label>
+      <div class="kaydet-satir">
+        <input class="girdi" data-token type="password" aria-label="Token" placeholder="${p.token ? 'Değiştirmek için yeni token' : 'github_pat_…'}" autocapitalize="off" autocorrect="off" spellcheck="false">
+        <button class="dugme" data-eylem="yapistir-token" aria-label="Token'ı panodan yapıştır">📋</button>
+        <button class="dugme ana" data-eylem="token-kaydet">Kaydet</button>
+      </div>
+      <p class="ipucu">İkisini ayrı ayrı kopyalayıp kaydedebilirsin. İkisi de kayıtlı olunca eşitleme başlar.</p>
       <div class="satir" style="margin-top:12px">
-        <button class="dugme ana" data-eylem="sync-kaydet">Kaydet</button>
-        <button class="dugme" data-eylem="sync-test">Bağlantıyı test et</button>
+        <button class="dugme" data-eylem="sync-test" ${a ? '' : 'disabled'}>Bağlantıyı test et</button>
         <button class="dugme" data-eylem="sync-simdi" ${a ? '' : 'disabled'}>Şimdi eşitle</button>
         ${a ? '<button class="dugme tehlike" data-eylem="sync-kapat">Paylaşımı kapat</button>' : ''}
       </div>
       <div class="durum-metin">Durum: <b>${kac(durumYazi)}</b> · Son eşitleme: ${kac(son)}</div>
-      <p class="ipucu">Token yalnızca bu cihazda saklanır. Ortak kullanılan bir bilgisayarda girme.</p>
+      <p class="ipucu">Token yalnızca bu cihazda saklanır. Bu token GitHub hesabındaki <b>tüm Gist'lere</b> erişebilir; yalnızca güvendiğin kişilere ver, ortak kullanılan bir bilgisayarda girme.</p>
     </div>
     <div class="bolum">
       <h3>Dolap yerleri</h3>
@@ -478,8 +597,14 @@ function ayarlarHtml(): string {
     <div class="bolum">
       <h3>Yedek</h3>
       <p class="aciklama" style="margin:0 0 10px">Listeyi dosya olarak kaydet ya da yedekten geri yükle.</p>
+      ${
+        p.gistId || p.token
+          ? `<label class="onay"><input type="checkbox" data-yedek-paylasim> Gist ve token da yedeğe girsin</label>
+             <p class="ipucu" style="margin-top:0">İşaretlersen dosyayı ele geçiren GitHub Gist'lerine de erişir; kimseyle paylaşma.</p>`
+          : ''
+      }
       <div class="satir">
-        <button class="dugme" data-eylem="disa-aktar">Yedeği indir</button>
+        <button class="dugme" data-eylem="disa-aktar">${yerelDepoVar() ? 'Yedeği kaydet' : 'Yedeği indir'}</button>
         <label class="dugme">Yedekten yükle<input type="file" accept="application/json,.json" data-ice-aktar hidden></label>
       </div>
     </div>
@@ -552,8 +677,7 @@ function baglaOlaylar() {
         if (veri.settings.data.yerler.length <= 1) return toast('En az bir yer kalmalı');
         const kullanan = aktifler().filter((r) => r.data.yer === y).length;
         if (kullanan && !confirm(`"${y}" yerinde ${kullanan} ürün var. Ürünler silinmez, yalnızca yer listeden kalkar. Devam edilsin mi?`)) return;
-        veri.settings.data.yerler.splice(i, 1);
-        veri.settings.updatedAt = simdi();
+        listedenSil(veri, 'yerler', y);
         if (yerFiltre === y) yerFiltre = 'Tümü';
         degisti();
       }),
@@ -561,8 +685,7 @@ function baglaOlaylar() {
   app.querySelectorAll<HTMLButtonElement>('[data-kat-sil]').forEach(
     (b) =>
       (b.onclick = () => {
-        veri.settings.data.kategoriler.splice(Number(b.dataset.katSil), 1);
-        veri.settings.updatedAt = simdi();
+        listedenSil(veri, 'kategoriler', veri.settings.data.kategoriler[Number(b.dataset.katSil)]);
         degisti();
       }),
   );
@@ -595,60 +718,117 @@ async function eylem(ad: string) {
       const y = g.value.trim();
       if (!y) return;
       if (veri.settings.data.yerler.includes(y)) return toast('Bu yer zaten var');
-      veri.settings.data.yerler.push(y);
-      veri.settings.updatedAt = simdi();
-      return degisti();
+      listeyeEkle(veri, 'yerler', y);
+      kutuyuBirak('yeni-yer');
+      degisti();
+      return;
     }
-    case 'sync-kaydet':
-    case 'sync-test': {
-      const eski = syncAyarOku();
-      const gistId = gistIdTemizle(app.querySelector<HTMLInputElement>('[data-gist]')!.value);
-      const token = app.querySelector<HTMLInputElement>('[data-token]')!.value.trim() || eski?.token || '';
-      if (!gistId || !token) return toast('Gist ID ve token gerekli');
-      const yeni = { gistId, token, sonEsitleme: eski?.gistId === gistId ? eski.sonEsitleme : undefined };
-      if (ad === 'sync-test') {
-        try {
-          toast(await baglantiTest(yeni));
-        } catch (e) {
-          toast(e instanceof SyncHatasi ? e.message : 'Bağlantı kurulamadı');
-        }
-        return;
+    case 'yapistir-gist':
+    case 'yapistir-token':
+      try {
+        const metin = (await navigator.clipboard.readText()).trim();
+        app.querySelector<HTMLInputElement>(ad === 'yapistir-gist' ? '[data-gist]' : '[data-token]')!.value = metin;
+      } catch {
+        toast('Panoya erişilemedi; kutuya basılı tutup Yapıştır de');
       }
-      syncAyarYaz(yeni);
+      return;
+    case 'gist-kaydet':
+    case 'token-kaydet': {
+      const gist = ad === 'gist-kaydet';
+      const kutu = gist ? 'gist' : 'token';
+      const deger = app.querySelector<HTMLInputElement>(`[data-${kutu}]`)!.value.trim();
+      if (!deger) return toast(gist ? 'Gist adresini yaz ya da yapıştır' : 'Token yaz ya da yapıştır');
+      try {
+        if (gist) gistIdKaydet(deger);
+        else await tokenKaydet(deger);
+      } catch {
+        return toast('Token kaydedilemedi, tekrar dene');
+      }
+      kutuyuBirak(kutu);
+      const tamam = !!syncAyarOku();
+      if (tamam) syncDurum = 'bekliyor';
+      kopyala();
       ciz();
-      return simdiEsitle(true);
+      if (tamam) return simdiEsitle(true);
+      return toast(gist ? "Gist kaydedildi. Şimdi token'ı kaydet" : 'Token kaydedildi. Şimdi Gist adresini kaydet');
+    }
+    case 'sync-test': {
+      const a = syncAyarOku();
+      if (!a) return toast("Önce Gist ve token'ı kaydet");
+      try {
+        toast(await baglantiTest(a));
+      } catch (e) {
+        toast(e instanceof SyncHatasi ? e.message : 'Bağlantı kurulamadı');
+      }
+      return;
     }
     case 'sync-simdi':
       return simdiEsitle(true);
     case 'sync-kapat':
       if (!confirm('Bu cihazda paylaşım kapatılsın mı? Liste bu telefonda kalır.')) return;
-      syncAyarYaz(null);
+      await paylasimiKapat().catch(() => {});
+      kutuyuBirak('gist');
+      kutuyuBirak('token');
+      kopyala();
       syncDurum = 'kapali';
       return ciz();
     case 'disa-aktar': {
-      const blob = new Blob([JSON.stringify(veri, null, 1)], { type: 'application/json' });
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
-      a.download = `Kilerim_yedek_${bugunStr()}.json`;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(a.href), 2000);
-      return;
+      const p = syncParcalari();
+      const paylasimDahil = !!app.querySelector<HTMLInputElement>('[data-yedek-paylasim]')?.checked;
+      const yedek = paylasimDahil ? { ...veri, paylasim: { gistId: p.gistId, token: p.token } } : veri;
+      return dosyaVer(`Kilerim_yedek_${bugunStr()}.json`, JSON.stringify(yedek, null, 1));
     }
+    case 'bozuk-kaydet':
+      return dosyaVer(`Kilerim_bozuk_kayit_${bugunStr()}.txt`, bozukVeri() ?? '');
   }
 }
 
-async function yedekYukle(dosya: File) {
-  try {
-    const j = JSON.parse(await dosya.text());
-    if (!Array.isArray(j.records)) throw new Error();
-    const gelen = duzelt(j);
-    if (!confirm(`${gelen.records.filter((r) => !r.deleted).length} ürünlük yedek mevcut listeyle birleştirilsin mi?`)) return;
-    veri = birlestir(veri, gelen);
-    degisti();
-    toast('Yedek yüklendi');
-  } catch {
-    toast('Bu dosya Kilerim yedeği değil');
+/** iPhone ve Android'de paylaş menüsü, web'de indirme. */
+async function dosyaVer(ad: string, icerik: string) {
+  if (yerelDepoVar()) {
+    try {
+      await dosyaPaylas(ad, icerik);
+    } catch (e) {
+      if (!/cancel|iptal/i.test(String((e as Error)?.message))) toast('Dosya hazırlanamadı, tekrar dene');
+    }
+    return;
   }
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([icerik], { type: 'application/json' }));
+  a.download = ad;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+
+async function yedekYukle(dosya: File) {
+  let j: { app?: string; records?: unknown[]; paylasim?: { gistId?: string; token?: string } };
+  try {
+    j = JSON.parse(await dosya.text());
+  } catch {
+    return toast('Bu dosya Kilerim yedeği değil');
+  }
+  if (!j || !Array.isArray(j.records) || (j.app && j.app !== 'Kilerim')) return toast('Bu dosya Kilerim yedeği değil');
+  const gelen = coz(JSON.stringify(j))!;
+  if (j.records.length && !gelen.records.length) return toast('Bu dosyada okunabilen ürün yok');
+  if (!confirm(`${gelen.records.filter((r) => !r.deleted).length} ürünlük yedek mevcut listeyle birleştirilsin mi?`)) return;
+  const once = JSON.stringify(veri);
+  veri = birlestir(veri, gelen);
+  if (!degisti()) {
+    veri = coz(once) ?? veri;
+    return ciz();
+  }
+  const pay = j.paylasim;
+  if (pay && (pay.gistId || pay.token) && confirm('Yedekte paylaşım bilgileri (Gist ve token) de var. Bu cihaza yüklensin mi?')) {
+    try {
+      if (typeof pay.gistId === 'string' && pay.gistId) gistIdKaydet(pay.gistId);
+      if (typeof pay.token === 'string' && pay.token) await tokenKaydet(pay.token);
+    } catch {
+      toast('Token kaydedilemedi; Ayarlar\'dan elle girebilirsin');
+    }
+    if (syncAyarOku()) simdiEsitle();
+    ciz();
+  }
+  toast('Yedek yüklendi');
 }
 
 // ---------- Açılış ekranı (web; iPhone uygulamasında yerel açılış ekranı var) ----------
@@ -777,6 +957,7 @@ function formAc(kayit: Kayit | null, katalog?: KatalogUrun, adOn?: string) {
     });
   $('tarih-oku').onclick = () => kameraEkrani('tarih', (iso) => ($<HTMLInputElement>('skt').value = iso));
 
+  let yeniListe = () => {};
   const formdan = (): Urun | null => {
     const ad = $<HTMLInputElement>('ad').value.trim();
     if (!ad) {
@@ -791,15 +972,11 @@ function formAc(kayit: Kayit | null, katalog?: KatalogUrun, adOn?: string) {
       return null;
     }
     // Elle yazılan yeni kategori ve yer bir sonraki sefere listede çıksın
-    const ayar = veri.settings.data;
-    if (!(KATEGORILER as readonly string[]).includes(kategori) && !ayar.kategoriler.includes(kategori)) {
-      ayar.kategoriler.push(kategori);
-      veri.settings.updatedAt = simdi();
-    }
-    if (!ayar.yerler.includes(yer)) {
-      ayar.yerler.push(yer);
-      veri.settings.updatedAt = simdi();
-    }
+    yeniListe = () => {
+      const ayar = veri.settings.data;
+      if (!(KATEGORILER as readonly string[]).includes(kategori) && !ayar.kategoriler.includes(kategori)) listeyeEkle(veri, 'kategoriler', kategori);
+      if (!ayar.yerler.includes(yer)) listeyeEkle(veri, 'yerler', yer);
+    };
     return {
       ...u,
       ad,
@@ -815,7 +992,7 @@ function formAc(kayit: Kayit | null, katalog?: KatalogUrun, adOn?: string) {
   $('kaydet').onclick = () => {
     const yeni = formdan();
     if (!yeni) return;
-    urunKaydet(kayit?.id ?? null, yeni);
+    if (!urunKaydet(kayit?.id ?? null, yeni, yeniListe)) return toast(YER_YOK, undefined, 6000);
     kapat();
     toast(kayit ? 'Kaydedildi' : `${yeni.ad} eklendi`);
   };
@@ -1012,12 +1189,41 @@ temaUygula();
 acilisGoster();
 ciz();
 servisIsciKaydet();
-if (syncAyarOku()) simdiEsitle();
-document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible') {
-    if (syncAyarOku()) simdiEsitle();
-    ciz(); // gün değişmiş olabilir
+if (yuklemeDurumu() === 'kurtarildi') {
+  sakla();
+  toast('Kayıt okunamadı; listen son açılıştaki kopyadan geri yüklendi', undefined, 7000);
+}
+baslat();
+
+/** Telefonda: silinmiş ya da bozulmuş listeyi dosyadaki kopyadan geri alır, token'ı güvenli depodan okur. */
+async function baslat() {
+  if (yerelDepoVar()) {
+    const kopya = await kopyaOku().catch(() => null);
+    const eksik = yuklemeDurumu() !== 'tamam';
+    const yeniKurulum = yuklemeDurumu() === 'bos' && !kopya && !syncParcalari().gistId;
+    if (kopya && eksik) {
+      const onceki = aktifler().length;
+      veri = birlestir(veri, kopya.veri);
+      if (kopya.gistId && !syncParcalari().gistId) gistIdKaydet(kopya.gistId);
+      kaydet(veri);
+      if (aktifler().length > onceki) toast('Listen telefondaki kopyadan geri yüklendi', undefined, 7000);
+    }
+    await tokenHazirla(yeniKurulum);
+    kopyaHazir = true;
+    kopyala();
+    if (syncAyarOku()) syncDurum = 'bekliyor';
+    ciz();
   }
+  if (syncAyarOku()) simdiEsitle();
+}
+
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState !== 'visible') {
+    if (kopyaZamanlayici) kopyala();
+    return;
+  }
+  if (syncAyarOku()) simdiEsitle();
+  if (cizilenGun !== bugunStr()) ciz(); // gün değişmişse renkler yenilensin
 });
 window.addEventListener('online', () => syncAyarOku() && simdiEsitle());
 yeniSurumVarMi().then((y) => {
