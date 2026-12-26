@@ -418,3 +418,9 @@ nav.alt button { padding: 4px 6px; min-width: 64px; }
   position: absolute; top: 6px; right: 6px; font-size: 10.5px; font-weight: 700; padding: 1px 6px; border-radius: 6px;
   background: rgba(255, 255, 255, 0.9); color: #5f5346; border: 1px solid rgba(0, 0, 0, 0.06);
 }
+
+.kaydet-satir { display: flex; gap: 6px; }
+.kaydet-satir .girdi { flex: 1; min-width: 0; }
+.kaydet-satir .dugme { flex: none; padding: 10px 12px; }
+.kayitli { font-weight: 600; color: var(--yesil); margin-left: 4px; }
+.onay { display: flex; gap: 8px; align-items: center; font-size: 14px; margin: 4px 0 6px; }

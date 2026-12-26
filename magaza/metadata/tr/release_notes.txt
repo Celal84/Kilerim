@@ -1,0 +1,4 @@
+• Listen artık daha güvende: telefonda ikinci bir kopyası tutuluyor
+• Paylaşım sırasında eklenen ürünlerin kaybolması düzeltildi
+• Gist ve token ayrı ayrı kaydediliyor, tek dokunuşla yapıştırılıyor
+• Yedeğini Dosyalar'a kaydedebilir ya da gönderebilirsin
